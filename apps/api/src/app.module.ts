@@ -21,6 +21,7 @@ import { SubmittersModule } from './submitters/submitters.module';
 import { SystemSettingsModule } from './system-settings/system-settings.module';
 import { LogisticsModule } from './logistics/logistics.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     SystemSettingsModule,
     LogisticsModule,
     NotificationsModule,
+    RealtimeModule,
   ],
   controllers: [AppController],
   providers: [

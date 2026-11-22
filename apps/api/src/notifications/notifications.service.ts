@@ -6,6 +6,7 @@ import {
 import { createHmac } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AdminEventsService } from '../realtime/admin-events.service';
 import {
   DEFAULT_NOTIFICATION_RULES,
   NOTIFICATION_EVENTS,
@@ -74,7 +75,10 @@ interface OrderRow {
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly adminEvents: AdminEventsService,
+  ) {}
 
   /* ------------------------------ 渠道管理 ------------------------------ */
 
@@ -358,7 +362,7 @@ export class NotificationsService {
         }
       }
 
-      await this.prisma.notificationMessage.create({
+      const created = await this.prisma.notificationMessage.create({
         data: {
           event,
           title,
@@ -370,6 +374,19 @@ export class NotificationsService {
           } as unknown as Prisma.InputJsonValue,
         },
       });
+
+      this.adminEvents.publishNotification(
+        {
+          id: created.id,
+          event: created.event,
+          eventLabel: NOTIFICATION_EVENT_LABELS[created.event] ?? created.event,
+          title: created.title,
+          content: created.content,
+          read: false,
+          createdAt: created.createdAt.toISOString(),
+        },
+        orderIds,
+      );
     } catch {
       // 通知失败不能影响业务主流程，这里静默处理。
     }

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service';
+import { createAdminEventsStub } from '../realtime/admin-events.stub';
 import { NotificationsService } from './notifications.service';
 
 describe('NotificationsService', () => {
@@ -47,6 +48,7 @@ describe('NotificationsService', () => {
     };
     const service = new NotificationsService(
       prisma as unknown as PrismaService,
+      createAdminEventsStub(),
     );
     return { service, prisma };
   };

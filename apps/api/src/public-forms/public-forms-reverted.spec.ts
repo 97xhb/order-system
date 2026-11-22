@@ -8,6 +8,7 @@ import {
   SettlementStatus,
 } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
+import { createAdminEventsStub } from '../realtime/admin-events.stub';
 import { DEFAULT_SHARE_FORM_FIELD_CONFIG } from '../schemes/share-form-config';
 import { createNotificationsStub } from './notifications.stub';
 import { PublicFormsService } from './public-forms.service';
@@ -99,6 +100,7 @@ describe('PublicFormsService reverted order editing', () => {
       prisma as unknown as PrismaService,
       {} as ConfigService,
       createNotificationsStub(),
+      createAdminEventsStub(),
     );
     (
       service as unknown as {

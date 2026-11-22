@@ -20,6 +20,7 @@ import type { SheetData } from 'write-excel-file/browser';
 import { resolveThemeColor } from '../lib/theme-color';
 import { getApiErrorMessage } from '../lib/api-error';
 import { formatBusinessDate } from '../lib/business-date';
+import { subscribeAdminEvents } from '../lib/event-stream';
 import { http } from '../lib/http';
 import {
   extractProductQuantity,
@@ -193,6 +194,7 @@ interface TableColumnOption {
 
 const baseDefaultVisibleColumnKeys: string[] = [];
 const columnSettingsStorageKey = 'order-system:order-table-columns-v5';
+const columnWidthStorageKey = 'order-system:order-table-widths-v1';
 // v4 之前保存过自定义列顺序；升级后保留可见列，顺序回到新的默认排序
 const legacyColumnSettingsStorageKey = 'order-system:order-table-columns-v4';
 const copyColumnSettingsStorageKey = 'order-system:order-copy-columns-v1';
@@ -406,6 +408,50 @@ let activeLoadController: AbortController | null = null;
 const optionsLoaded = ref(false);
 const visibleColumnKeys = ref<string[]>([...baseDefaultVisibleColumnKeys]);
 const columnOrderKeys = ref<string[]>([...baseDefaultVisibleColumnKeys]);
+/** 用户手动拖拽调整过的列宽，键为列的 field，值为像素宽度。 */
+const customColumnWidths = ref<Record<string, number>>({});
+
+const loadCustomColumnWidths = () => {
+  try {
+    const raw = window.localStorage.getItem(columnWidthStorageKey);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const result: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      const width = Number(value);
+      if (Number.isFinite(width) && width >= 60 && width <= 900) result[key] = width;
+    }
+    customColumnWidths.value = result;
+  } catch {
+    customColumnWidths.value = {};
+  }
+};
+
+const columnWidth = (column: TableColumnOption) =>
+  customColumnWidths.value[column.key] ?? column.width;
+
+const handleColumnResize = (params: {
+  field?: string;
+  key?: string;
+  resizeWidth?: number;
+  column?: { field?: string; key?: string };
+  resizeColumn?: { field?: string; key?: string };
+}) => {
+  const field =
+    params.field ??
+    params.resizeColumn?.field ??
+    params.column?.field ??
+    params.column?.key;
+  const width = Number(params.resizeWidth);
+  if (!field || !Number.isFinite(width)) return;
+  customColumnWidths.value = { ...customColumnWidths.value, [field]: Math.round(width) };
+};
+
+const resetColumnWidths = () => {
+  customColumnWidths.value = {};
+  window.localStorage.removeItem(columnWidthStorageKey);
+  ElMessage.success('列宽已恢复默认');
+};
 const route = useRoute();
 const createDialog = ref(false);
 const batchCreateDialog = ref(false);
@@ -448,6 +494,7 @@ const statusLabels: Record<string, string> = {
   PAID: '已回款',
   EXCEPTION: '异常',
 };
+
 const statusTypes: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'info'> = {
   DRAFT: 'info',
   PENDING: 'warning',
@@ -551,6 +598,32 @@ const handleEditReasonsCleared = async () => {
 const openEdit = (row: OrderRow) => {
   activeEditOrder.value = row;
   editDialog.value = true;
+};
+
+/**
+ * 双击订单行任意位置打开编辑弹窗。
+ * 交互元素（按钮、勾选框、颜色标记等）上的双击不触发，避免和它们自身的操作打架。
+ */
+const handleRowDblclick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  // 交互元素和右侧「操作 / 审核」区上的双击交给它们自己处理，避免误开编辑弹窗
+  if (
+    target.closest(
+      'button, a, input, label, .el-checkbox, .el-popper, .order-color-dot, .row-actions',
+    )
+  ) {
+    return;
+  }
+  const rowElement = target.closest('tr[rowid]');
+  const rowId = rowElement?.getAttribute('rowid');
+  if (!rowId) return;
+  const row = rows.value.find((item) => item.id === rowId);
+  if (!row) return;
+  // 双击默认会选中一段文字，这里清掉选区，避免和「复制所选内容」抢操作
+  window.getSelection()?.removeAllRanges();
+  event.preventDefault();
+  openEdit(row);
 };
 
 const money = (value: string | number | null | undefined) => `¥${Number(value ?? 0).toFixed(2)}`;
@@ -759,12 +832,13 @@ const orderQueryParams = (page: number, pageSize: number) => ({
   archiveGroupId: activeArchiveGroupId.value || undefined,
 });
 
-const load = async () => {
+const load = async (loadOptions: { silent?: boolean } = {}) => {
+  const silent = loadOptions.silent === true;
   const requestId = ++latestLoadRequest;
   activeLoadController?.abort();
   const controller = new AbortController();
   activeLoadController = controller;
-  loading.value = true;
+  if (!silent) loading.value = true;
   try {
     const response = await http.get<OrdersResponse>('/admin/orders', {
       params: {
@@ -775,12 +849,19 @@ const load = async () => {
       signal: controller.signal,
     });
     if (requestId !== latestLoadRequest) return;
-    rows.value = withDisplaySerialNumbers(
+    const nextRows = withDisplaySerialNumbers(
       response.data.items,
       response.data.pagination,
       serialSort.value,
     );
-    selectedRows.value = [];
+    rows.value = nextRows;
+    if (silent) {
+      // 静默刷新时保留用户已勾选的订单，按 id 重新绑定到最新数据
+      const previousSelectedIds = new Set(selectedRows.value.map((row) => row.id));
+      selectedRows.value = nextRows.filter((row) => previousSelectedIds.has(row.id));
+    } else {
+      selectedRows.value = [];
+    }
     if (response.data.options) {
       Object.assign(options, response.data.options);
       optionsLoaded.value = true;
@@ -800,10 +881,10 @@ const load = async () => {
     appliedFilterCount.value = activeFilterCount.value;
   } catch (error) {
     if (requestId !== latestLoadRequest) return;
-    ElMessage.error(getApiErrorMessage(error, '订单列表加载失败'));
+    if (!silent) ElMessage.error(getApiErrorMessage(error, '订单列表加载失败'));
   } finally {
     if (requestId === latestLoadRequest) {
-      loading.value = false;
+      if (!silent) loading.value = false;
       if (activeLoadController === controller) activeLoadController = null;
     }
   }
@@ -814,6 +895,37 @@ const query = () => {
   pagination.page = 1;
   void load();
 };
+
+// ── 实时刷新 ────────────────────────────────
+// 后台有订单变动时（外部报单、他人审核、进度更新等）通过 SSE 推送，
+// 订单页收到后静默重新拉取，用户不需要手动刷新页面。
+let silentRefreshPending = false;
+const refreshSilently = async () => {
+  if (
+    document.hidden ||
+    loading.value ||
+    silentRefreshPending ||
+    editDialog.value ||
+    batchEditVisible.value ||
+    archiveAssignVisible.value
+  ) {
+    return;
+  }
+  silentRefreshPending = true;
+  try {
+    await load({ silent: true });
+  } finally {
+    silentRefreshPending = false;
+  }
+};
+
+const handleRealtimeEvent = (event: { type: string }) => {
+  if (event.type === 'orders-changed' || event.type === 'notification') {
+    void refreshSilently();
+  }
+};
+
+let unsubscribeRealtime: (() => void) | undefined;
 
 const orderSortLabel = computed(() => {
   if (submitterOrderCountSort.value === 'desc') return '下单人报单量多到少';
@@ -1820,6 +1932,12 @@ watch(
   { deep: true },
 );
 
+watch(
+  customColumnWidths,
+  (widths) => localStorage.setItem(columnWidthStorageKey, JSON.stringify(widths)),
+  { deep: true },
+);
+
 const batchMarkPaid = async (target: 'CUSTOMER' | 'SUBMITTER') => {
   if (!selectedRows.value.length) {
     ElMessage.warning('请先勾选需要批量处理的订单');
@@ -2254,6 +2372,7 @@ const openLogisticsQuery = async (row: OrderRow, kind: 'inbound' | 'shipment') =
 };
 
 onMounted(() => {
+  loadCustomColumnWidths();
   const view = typeof route.query.view === 'string' ? route.query.view : '';
   if (view) {
     resetFilters();
@@ -2270,9 +2389,13 @@ onMounted(() => {
     if (view === 'exception') filters.exceptionOnly = true;
   }
   void load();
+  unsubscribeRealtime = subscribeAdminEvents(handleRealtimeEvent);
 });
 
-onBeforeUnmount(() => activeLoadController?.abort());
+onBeforeUnmount(() => {
+  activeLoadController?.abort();
+  unsubscribeRealtime?.();
+});
 </script>
 
 <template>
@@ -2600,7 +2723,9 @@ onBeforeUnmount(() => activeLoadController?.abort());
             <el-icon><Tickets /></el-icon>
           </span>
           <div>
-            <strong>订单列表</strong><span>共 {{ pagination.total }} 条数据</span>
+            <strong>订单列表</strong
+            ><span>共 {{ pagination.total }} 条数据</span
+            ><span class="table-title-hint">双击订单行可编辑</span>
           </div>
         </div>
         <div class="table-toolbar-actions">
@@ -2681,7 +2806,10 @@ onBeforeUnmount(() => activeLoadController?.abort());
                   <strong>选择需要显示的字段</strong>
                   <span>选择结果会自动保存在当前浏览器</span>
                 </div>
-                <el-button text type="primary" @click="resetVisibleColumns">恢复默认</el-button>
+                <div class="column-settings-header-actions">
+                  <el-button text type="primary" @click="resetColumnWidths">恢复列宽</el-button>
+                  <el-button text type="primary" @click="resetVisibleColumns">恢复默认</el-button>
+                </div>
               </div>
               <div class="column-settings-options">
                 <div
@@ -2722,7 +2850,7 @@ onBeforeUnmount(() => activeLoadController?.abort());
                 </div>
               </div>
               <div class="column-settings-note">
-                已启用的订单扩展字段会自动加入这里；选择列和操作 / 审核列始终显示。
+                  已启用的订单扩展字段会自动加入这里；选择列和操作 / 审核列始终显示。
               </div>
             </div>
           </el-popover>
@@ -2853,7 +2981,11 @@ onBeforeUnmount(() => activeLoadController?.abort());
           <el-button circle :icon="Refresh" :loading="loading" @click="load" />
         </div>
       </div>
-      <div class="order-table-shell desktop-order-table" @mousedown="handleMarqueeDown">
+      <div
+        class="order-table-shell desktop-order-table"
+        @mousedown="handleMarqueeDown"
+        @dblclick="handleRowDblclick"
+      >
         <vxe-table
           :key="tableRenderKey"
           class="order-table"
@@ -2866,6 +2998,7 @@ onBeforeUnmount(() => activeLoadController?.abort());
           :row-config="{ keyField: 'id', isHover: true }"
           :row-class-name="orderRowClassName"
           :row-style="orderRowStyle"
+          @column-resizable-change="handleColumnResize"
         >
           <vxe-column width="54" align="center">
             <template #header>
@@ -2891,9 +3024,9 @@ onBeforeUnmount(() => activeLoadController?.abort());
           <vxe-column
             v-for="column in visibleTableColumns"
             :key="column.key"
-            :field="column.field"
+            :field="column.field ?? column.key"
             :title="column.label"
-            :width="column.width"
+            :width="columnWidth(column)"
             :min-width="column.minWidth"
             :show-overflow="
               !multilineColumnKeys.has(column.key) && column.customFieldType !== 'LONG_TEXT'
@@ -3054,78 +3187,83 @@ onBeforeUnmount(() => activeLoadController?.abort());
               </template>
             </template>
           </vxe-column>
-          <vxe-column title="操作 / 审核" width="348" fixed="right" align="center">
+          <vxe-column
+            title="操作 / 审核"
+            width="230"
+            fixed="right"
+            align="center"
+            :show-overflow="false"
+          >
             <template #default="{ row }">
-              <div v-if="row.reviewStatus === 'PENDING'" class="row-actions">
-                <el-button
-                  class="order-action order-action--edit"
-                  size="small"
-                  @click="openEdit(row)"
-                  ><span class="order-action-dot" aria-hidden="true"></span>编辑</el-button
-                >
-                <el-button
-                  class="order-action order-action--approve"
-                  size="small"
-                  @click="review(row, 'APPROVED')"
-                  ><span class="order-action-dot" aria-hidden="true"></span>通过</el-button
-                >
-                <el-button
-                  class="order-action order-action--reject"
-                  size="small"
-                  @click="review(row, 'REJECTED')"
-                  ><span class="order-action-dot" aria-hidden="true"></span>驳回</el-button
-                >
-                <span class="order-review-state is-pending">待确认</span>
-              </div>
-              <div v-else-if="row.reviewStatus === 'APPROVED'" class="row-actions">
-                <el-button
-                  class="order-action order-action--edit"
-                  size="small"
-                  @click="openEdit(row)"
-                  ><span class="order-action-dot" aria-hidden="true"></span>编辑</el-button
-                >
-                <el-button
-                  v-if="row.receivableStatus !== 'PAID'"
-                  class="order-action order-action--receipt"
-                  size="small"
-                  :loading="quickPaymentSaving === `${row.id}:CUSTOMER`"
-                  @click="quickMarkPaid(row, 'CUSTOMER')"
-                >
-                  <span class="order-action-dot" aria-hidden="true"></span>已回款
-                </el-button>
-                <el-button
-                  v-if="row.submitterSettlementStatus !== 'PAID'"
-                  class="order-action order-action--settlement"
-                  size="small"
-                  :loading="quickPaymentSaving === `${row.id}:SUBMITTER`"
-                  @click="quickMarkPaid(row, 'SUBMITTER')"
-                >
-                  <span class="order-action-dot" aria-hidden="true"></span>已结算
-                </el-button>
-                <el-button
-                  v-if="row.receivableStatus !== 'PAID' && row.submitterSettlementStatus !== 'PAID'"
-                  class="order-action order-action--revert"
-                  size="small"
-                  @click="revertToPending(row)"
-                >
-                  <span class="order-action-dot" aria-hidden="true"></span>退回
-                </el-button>
+              <div class="cell-actions">
+                <template v-if="row.reviewStatus === 'PENDING'">
+                  <div class="row-actions">
+                    <el-button
+                      class="order-action order-action--approve"
+                      size="small"
+                      @click="review(row, 'APPROVED')"
+                      ><span class="order-action-dot" aria-hidden="true"></span>通过</el-button
+                    >
+                    <el-button
+                      class="order-action order-action--reject"
+                      size="small"
+                      @click="review(row, 'REJECTED')"
+                      ><span class="order-action-dot" aria-hidden="true"></span>驳回</el-button
+                    >
+                  </div>
+                  <span class="order-review-state is-pending">待确认</span>
+                </template>
+                <template v-else-if="row.reviewStatus === 'APPROVED'">
+                  <div
+                    v-if="row.receivableStatus !== 'PAID' || row.submitterSettlementStatus !== 'PAID'"
+                    class="row-actions"
+                  >
+                    <el-button
+                      v-if="row.receivableStatus !== 'PAID'"
+                      class="order-action order-action--receipt"
+                      size="small"
+                      :loading="quickPaymentSaving === `${row.id}:CUSTOMER`"
+                      @click="quickMarkPaid(row, 'CUSTOMER')"
+                    >
+                      <span class="order-action-dot" aria-hidden="true"></span>回款
+                    </el-button>
+                    <el-button
+                      v-if="row.submitterSettlementStatus !== 'PAID'"
+                      class="order-action order-action--settlement"
+                      size="small"
+                      :loading="quickPaymentSaving === `${row.id}:SUBMITTER`"
+                      @click="quickMarkPaid(row, 'SUBMITTER')"
+                    >
+                      <span class="order-action-dot" aria-hidden="true"></span>结算
+                    </el-button>
+                    <el-button
+                      v-if="
+                        row.receivableStatus !== 'PAID' && row.submitterSettlementStatus !== 'PAID'
+                      "
+                      class="order-action order-action--revert"
+                      size="small"
+                      @click="revertToPending(row)"
+                    >
+                      <span class="order-action-dot" aria-hidden="true"></span>退回
+                    </el-button>
+                  </div>
+                  <span
+                    class="order-review-state"
+                    :class="
+                      row.receivableStatus === 'PAID' && row.submitterSettlementStatus === 'PAID'
+                        ? 'is-approved is-complete'
+                        : 'is-approved'
+                    "
+                  >
+                    {{
+                      row.receivableStatus === 'PAID' && row.submitterSettlementStatus === 'PAID'
+                        ? '双向结清'
+                        : '已确认'
+                    }}
+                  </span>
+                </template>
                 <span
-                  v-if="row.receivableStatus === 'PAID' && row.submitterSettlementStatus === 'PAID'"
-                  class="order-complete-state"
-                >
-                  双向结清
-                </span>
-                <span class="order-review-state is-approved">已确认</span>
-              </div>
-              <div v-else class="row-actions">
-                <el-button
-                  class="order-action order-action--edit"
-                  size="small"
-                  @click="openEdit(row)"
-                  ><span class="order-action-dot" aria-hidden="true"></span>编辑</el-button
-                >
-                <span
+                  v-else
                   class="order-review-state"
                   :class="row.reviewStatus === 'REJECTED' ? 'is-rejected' : 'is-draft'"
                 >
@@ -3696,7 +3834,7 @@ onBeforeUnmount(() => activeLoadController?.abort());
     <el-dialog
       v-model="createDialog"
       title="新建订单"
-      width="min(1220px, 96vw)"
+      width="min(1080px, 96vw)"
       top="3vh"
       destroy-on-close
       append-to-body
@@ -4443,6 +4581,14 @@ onBeforeUnmount(() => activeLoadController?.abort());
   color: var(--app-muted);
   font-size: var(--app-text-sm);
 }
+.table-toolbar .table-title-hint {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border: 1px dashed var(--app-border);
+  border-radius: var(--app-radius-control);
+  color: var(--app-muted);
+  font-size: var(--app-text-xs);
+}
 .order-summary-stack {
   display: flex;
   min-width: 0;
@@ -4700,6 +4846,12 @@ onBeforeUnmount(() => activeLoadController?.abort());
 .order-table {
   width: 100%;
 }
+.order-table :deep(.vxe-body--row) {
+  cursor: pointer;
+}
+.order-table :deep(.vxe-body--row .el-button) {
+  cursor: pointer;
+}
 .mobile-order-list {
   display: none;
 }
@@ -4756,6 +4908,12 @@ onBeforeUnmount(() => activeLoadController?.abort());
 .column-settings-header > div {
   display: flex;
   flex-direction: column;
+}
+.column-settings-header-actions {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
 }
 .column-settings-header strong {
   color: var(--app-heading);
@@ -5004,8 +5162,7 @@ onBeforeUnmount(() => activeLoadController?.abort());
   z-index: 6;
   border-left: 1px solid var(--app-border);
   background: transparent;
-  /* 只在左边缘投影，提示右侧还有可横向滚动的列 */
-  box-shadow: -8px 0 12px -10px color-mix(in srgb, var(--app-text-strong) 42%, transparent);
+  box-shadow: none !important;
 }
 .selection-checkbox :deep(.el-checkbox__inner) {
   width: 17px;
@@ -5030,30 +5187,39 @@ onBeforeUnmount(() => activeLoadController?.abort());
   align-items: center;
   flex-wrap: nowrap;
   justify-content: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid color-mix(in srgb, var(--app-border) 76%, transparent);
-  border-radius: var(--app-radius-card);
-  background: color-mix(in srgb, var(--app-control) 68%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--app-card-solid) 64%, transparent),
-    0 1px 3px color-mix(in srgb, var(--app-text-strong) 4%, transparent);
+  gap: 0;
+}
+.cell-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  padding: 2px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-control);
+  background: color-mix(in srgb, var(--app-control) 45%, var(--app-card-solid));
+}
+.cell-actions .row-actions {
+  border: 0;
+  background: transparent;
 }
 .row-actions :deep(.el-button + .el-button) {
   margin-left: 0;
 }
 .order-action {
   --order-action-accent: var(--app-text-placeholder);
-  height: 26px;
+  height: 24px;
+  box-sizing: border-box;
   margin: 0;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 0;
-  border-radius: var(--app-radius-control);
+  border-radius: 0;
   color: color-mix(in srgb, var(--app-text) 82%, var(--app-muted));
   background: transparent;
   font-size: var(--app-text-sm) !important;
   font-weight: 650 !important;
-  line-height: 24px;
+  line-height: 28px;
   box-shadow: none;
   transition:
     color 0.16s ease,
@@ -5064,10 +5230,21 @@ onBeforeUnmount(() => activeLoadController?.abort());
 .order-action:focus {
   color: var(--app-heading);
   background: color-mix(in srgb, var(--app-primary-soft) 24%, var(--app-card-solid));
-  box-shadow: var(--app-shadow-sm);
+  border-color: transparent;
 }
 .order-action:active {
   background: var(--app-hover);
+}
+.row-actions :deep(.el-button:not(:first-child)) {
+  border-left: 1px solid color-mix(in srgb, var(--app-border) 66%, transparent);
+}
+.cell-actions .order-review-state,
+.cell-actions .order-complete-state {
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--app-border) 66%, transparent);
+  background: transparent;
 }
 .order-action--edit {
   --order-action-accent: var(--app-text-placeholder);
@@ -5099,17 +5276,17 @@ onBeforeUnmount(() => activeLoadController?.abort());
 .order-complete-state,
 .order-review-state {
   display: inline-flex;
-  height: 24px;
+  height: 30px;
+  box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  margin-left: 2px;
-  padding: 0 7px 0 9px;
-  border: 0;
-  border-left: 1px solid color-mix(in srgb, var(--app-border) 88%, transparent);
-  border-radius: 0 var(--app-radius-control) var(--app-radius-control) 0;
+  margin-left: 0;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--app-border) 76%, transparent);
+  border-radius: var(--app-radius-control);
   color: var(--app-muted);
-  background: transparent;
-  font-size: var(--app-text-xs);
+  background: color-mix(in srgb, var(--app-control) 68%, transparent);
+  font-size: var(--app-text-sm);
   font-weight: 650;
   white-space: nowrap;
 }
@@ -5137,6 +5314,9 @@ onBeforeUnmount(() => activeLoadController?.abort());
 }
 .order-review-state.is-approved::before {
   background: var(--app-success);
+}
+.order-review-state.is-approved.is-complete::before {
+  background: #14b8a6;
 }
 .order-review-state.is-pending {
   color: var(--app-muted);
@@ -5356,6 +5536,10 @@ onBeforeUnmount(() => activeLoadController?.abort());
     grid-template-columns: 1fr;
   }
   .desktop-order-table {
+    display: none;
+  }
+  /* 窄屏没有双击交互，隐藏对应提示 */
+  .table-title-hint {
     display: none;
   }
   .mobile-order-list {

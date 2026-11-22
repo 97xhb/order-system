@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import type { InputInstance } from 'element-plus';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { parseMoneyInput, type MoneyFormulaVariables } from '../lib/money-formula';
+import {
+  clearMoneyFormulaHint,
+  createMoneyFormulaHintId,
+  setMoneyFormulaHint,
+  updateMoneyFormulaHintMode,
+} from '../lib/money-formula-hint';
 
 const props = withDefaults(
   defineProps<{
@@ -34,6 +40,7 @@ const emit = defineEmits<{
 }>();
 
 const text = ref('');
+const hintId = createMoneyFormulaHintId();
 const formulaInput = ref<InputInstance | null>(null);
 const focused = ref(false);
 const invalid = ref(false);
@@ -84,6 +91,7 @@ watch(variablesSnapshot, () => {
 
 const handleInput = () => {
   invalid.value = false;
+  updateMoneyFormulaHintMode(hintId, formulaMode.value);
 };
 
 const nativeInput = () => {
@@ -109,6 +117,7 @@ const insertVariable = (label: string) => {
 
 const commit = () => {
   focused.value = false;
+  clearMoneyFormulaHint(hintId);
   if (!text.value.trim()) {
     text.value = '';
     invalid.value = false;
@@ -138,7 +147,17 @@ const focus = () => {
     props.formula?.trim() ||
     (props.modelValue === null || props.modelValue === undefined ? '' : String(props.modelValue));
   invalid.value = false;
+  setMoneyFormulaHint({
+    id: hintId,
+    labels: availableVariableLabels.value,
+    formulaMode: formulaMode.value,
+    insert: insertVariable,
+  });
 };
+
+onBeforeUnmount(() => {
+  clearMoneyFormulaHint(hintId);
+});
 </script>
 
 <template>
@@ -164,21 +183,6 @@ const focus = () => {
       计算结果 {{ calculated.toFixed(2) }}
     </small>
     <small v-else-if="invalid" class="money-formula-error"> 公式或变量不可用，请检查后重试 </small>
-    <div v-if="focused && availableVariableLabels.length" class="money-formula-variables">
-      <span>{{ formulaMode ? '点击变量插入：' : '先输入 =，才能使用公式变量' }}</span>
-      <button
-        v-for="label in availableVariableLabels"
-        :key="label"
-        type="button"
-        class="money-variable-chip"
-        :disabled="!formulaMode"
-        :title="`插入 {${label}}`"
-        @mousedown.prevent
-        @click="insertVariable(label)"
-      >
-        {{ label }}
-      </button>
-    </div>
   </div>
 </template>
 

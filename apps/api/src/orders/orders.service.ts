@@ -17,6 +17,7 @@ import {
 } from '@prisma/client';
 import type { AuthenticatedAdmin } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { AdminEventsService } from '../realtime/admin-events.service';
 import {
   assertProfitRuleDefinition,
   calculateProfitByRule,
@@ -46,7 +47,15 @@ import {
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly adminEvents: AdminEventsService,
+  ) {}
+
+  /** 通知所有打开的订单页：列表数据已变化，需要静默刷新。 */
+  private publishOrdersChanged(orderIds?: string[]) {
+    this.adminEvents.publishOrdersChanged(orderIds);
+  }
 
   private clean(value: string | undefined | null) {
     const normalized = value?.trim();
@@ -585,6 +594,7 @@ export class OrdersService {
             },
           },
         });
+        this.publishOrdersChanged([order.id]);
         return order;
       });
     } catch (error) {
@@ -1528,6 +1538,7 @@ export class OrdersService {
           },
         },
       });
+      this.publishOrdersChanged([order.id]);
       return order;
     });
   }
@@ -1593,6 +1604,7 @@ export class OrdersService {
           },
         },
       });
+      this.publishOrdersChanged([order.id]);
       return order;
     });
   }
@@ -1960,6 +1972,7 @@ export class OrdersService {
           },
         },
       });
+      this.publishOrdersChanged([order.id]);
       return order;
     });
   }

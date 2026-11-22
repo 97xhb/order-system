@@ -23,6 +23,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AdminEventsService } from '../realtime/admin-events.service';
 import {
   buildOrderChangeSnapshot,
   diffOrderChanges,
@@ -85,6 +86,7 @@ export class PublicFormsService {
     private readonly prisma: PrismaService,
     private readonly appConfig: ConfigService,
     private readonly notifications: NotificationsService,
+    private readonly adminEvents: AdminEventsService,
   ) {}
 
   private clean(value: string | undefined | null) {
@@ -567,6 +569,7 @@ export class PublicFormsService {
     await this.notifications.notifyOrderEvent('ORDER_SUBMITTED', [created.id], {
       requestMetadata,
     });
+    this.adminEvents.publishOrdersChanged([created.id]);
     return created;
   }
 
@@ -890,6 +893,7 @@ export class PublicFormsService {
         createdOrderIds,
         { requestMetadata },
       );
+      this.adminEvents.publishOrdersChanged(createdOrderIds);
     }
 
     results.sort((left, right) => left.index - right.index);
@@ -1304,6 +1308,7 @@ export class PublicFormsService {
       [updatedResult.id],
       { changes, requestMetadata },
     );
+    this.adminEvents.publishOrdersChanged([updatedResult.id]);
     return updatedResult;
   }
 
@@ -1359,6 +1364,7 @@ export class PublicFormsService {
       [existing.id],
       { requestMetadata },
     );
+    this.adminEvents.publishOrdersChanged([existing.id]);
   }
 
   async createPayoutMethod(

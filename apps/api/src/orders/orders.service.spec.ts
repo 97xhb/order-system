@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import type { AuthenticatedAdmin } from '../auth/auth.types';
 import type { PrismaService } from '../prisma/prisma.service';
+import { createAdminEventsStub } from '../realtime/admin-events.stub';
 import type { CreateAdminOrderDto } from './dto/create-admin-order.dto';
 import { OrdersService } from './orders.service';
 
@@ -19,7 +20,7 @@ describe('OrdersService batch creation', () => {
   };
 
   it('keeps processing later rows when one order fails', async () => {
-    const service = new OrdersService({} as PrismaService);
+    const service = new OrdersService({} as PrismaService, createAdminEventsStub());
     const createSpy = jest.spyOn(service, 'create');
     createSpy
       .mockResolvedValueOnce({ id: 'order-1', serialNo: 101 } as never)
@@ -51,7 +52,7 @@ describe('OrdersService progress linkage', () => {
   };
 
   it('keeps a partially received amount in the unpaid status until fully received', () => {
-    const service = new OrdersService({} as PrismaService);
+    const service = new OrdersService({} as PrismaService, createAdminEventsStub());
     const deriveSettlementStatus = (
       service as unknown as {
         deriveSettlementStatus(
@@ -79,7 +80,7 @@ describe('OrdersService progress linkage', () => {
       order: { findFirst: jest.fn(async () => existing) },
       $transaction: jest.fn(),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await expect(
       service.updateProgress(
@@ -118,7 +119,7 @@ describe('OrdersService progress linkage', () => {
           callback(transaction),
       ),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     const result = await service.updateProgress(
       existing.id,
@@ -191,7 +192,7 @@ describe('OrdersService progress linkage', () => {
           callback(transaction),
       ),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.updateProgress(
       'order-1',
@@ -252,7 +253,7 @@ describe('OrdersService progress linkage', () => {
           callback(transaction),
       ),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.updateProgress(
       existing.id,
@@ -317,7 +318,7 @@ describe('OrdersService progress linkage', () => {
           callback(transaction),
       ),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.updateProgress(
       existing.id,
@@ -400,7 +401,7 @@ describe('OrdersService progress linkage', () => {
           callback(transaction),
       ),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
     const amountFormulas = {
       orderAmount: '',
       submitterSettlementAmount: '',
@@ -489,7 +490,7 @@ describe('OrdersService deletion and ordering', () => {
           callback(transaction),
       ),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     const result = await service.remove(existing.id, admin);
 
@@ -530,7 +531,7 @@ describe('OrdersService deletion and ordering', () => {
           callback(transaction),
       ),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     const result = await service.clearEditReasons('order-1', admin);
 
@@ -575,7 +576,7 @@ describe('OrdersService deletion and ordering', () => {
       fundingMethod: { findMany: jest.fn(async () => []) },
       customFieldDefinition: { findMany: jest.fn(async () => []) },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.list({});
 
@@ -642,7 +643,7 @@ describe('OrdersService deletion and ordering', () => {
       },
       auditLog: { findMany: jest.fn(async () => []) },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     const result = await service.list({
       page: 1,
@@ -703,7 +704,7 @@ describe('OrdersService deletion and ordering', () => {
       fundingMethod: { findMany: jest.fn(async () => []) },
       customFieldDefinition: { findMany: jest.fn(async () => []) },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.list({
       platformIds: 'platform-vip',
@@ -753,7 +754,7 @@ describe('OrdersService deletion and ordering', () => {
       fundingMethod: { findMany: jest.fn(async () => []) },
       customFieldDefinition: { findMany: jest.fn(async () => []) },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.list({ exceptionOnly: true });
 
@@ -798,7 +799,7 @@ describe('OrdersService deletion and ordering', () => {
       submitter: { findMany: submitterFindMany },
       customFieldDefinition: { findMany: customFieldFindMany },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     const result = await service.list({
       includeOptions: false,
@@ -843,7 +844,7 @@ describe('OrdersService deletion and ordering', () => {
       fundingMethod: { findMany: jest.fn(async () => []) },
       customFieldDefinition: { findMany: jest.fn(async () => []) },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.list({ keyword: '2622200563620517,创维电视,设备7727' });
 
@@ -906,7 +907,7 @@ describe('OrdersService deletion and ordering', () => {
       fundingMethod: { findMany: jest.fn(async () => []) },
       customFieldDefinition: { findMany: jest.fn(async () => []) },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.list({ keyword: '海蓝之谜 精粹乳50ml' });
 
@@ -953,7 +954,7 @@ describe('OrdersService deletion and ordering', () => {
       fundingMethod: { findMany: jest.fn(async () => []) },
       customFieldDefinition: { findMany: jest.fn(async () => []) },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await service.list({
       keyword: '创维电视,设备7727',
@@ -1037,7 +1038,7 @@ describe('OrdersService deletion and ordering', () => {
         ]),
       },
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     const result = await service.list({});
 

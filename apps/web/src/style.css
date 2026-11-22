@@ -271,12 +271,12 @@ a {
 .funding-options {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  padding: 3px;
   border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-card);
+  border-radius: var(--app-radius-control);
   background: color-mix(in srgb, var(--app-surface-subtle) 86%, transparent);
-  gap: 5px;
+  gap: 3px;
 }
 
 .scan-choice-options {
@@ -284,51 +284,56 @@ a {
 }
 
 .funding-option {
-  min-height: 58px;
+  min-height: 32px;
   align-items: center;
-  padding: 8px 10px;
+  justify-content: center;
+  padding: 0 8px;
   border-color: transparent;
-  border-radius: var(--app-radius-card);
+  border-radius: var(--app-radius-chip);
   background: transparent;
   color: var(--app-text);
   cursor: pointer;
-  text-align: left;
+  text-align: center;
   transition: 0.18s ease;
 }
 
 .funding-option:hover:not(:disabled) {
-  border-color: var(--app-info-border);
   background: color-mix(in srgb, var(--app-surface-card) 88%, transparent);
-  transform: translateY(-1px);
 }
 
 .funding-option.is-selected {
-  border-color: var(--app-info-border);
-  color: var(--app-primary);
-  background: var(--app-surface-card);
-  box-shadow: var(--app-shadow-md);
+  border-color: transparent;
+  color: #fff;
+  background: var(--app-primary);
+  box-shadow: none;
+}
+
+.funding-option.is-selected strong {
+  color: #fff;
 }
 
 .funding-option > span {
   display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
-  flex-direction: column;
+  flex-direction: row;
+  gap: 4px;
 }
 
 .funding-option strong {
   overflow: hidden;
   color: var(--app-heading);
-  font-size: var(--app-text-md);
+  font-size: var(--app-text-sm);
+  font-weight: 750;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .funding-option small {
-  margin-top: 3px;
   overflow: hidden;
-  color: var(--app-muted);
-  font-size: var(--app-text-sm);
+  display: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1052,7 +1057,7 @@ body.is-marquee-dragging {
   }
 
   .funding-options {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
     gap: 3px;
   }
 
@@ -1061,12 +1066,12 @@ body.is-marquee-dragging {
   }
 
   .funding-option {
-    min-height: 50px;
-    padding: 7px 4px;
+    min-height: 32px;
+    padding: 0 4px;
   }
 
   .funding-option strong {
-    font-size: var(--app-text-md);
+    font-size: var(--app-text-sm);
   }
 
   .funding-option small {

@@ -8,7 +8,7 @@ const createDeviceId = () => {
   return `device-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
 };
 
-const getDeviceId = () => {
+export const getDeviceId = () => {
   if (memoryDeviceId) return memoryDeviceId;
   try {
     const stored = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY)?.trim();
@@ -41,7 +41,7 @@ const getDeviceName = () => {
   return `${operatingSystem} · ${browser}`;
 };
 
-const getDeviceFingerprint = () => {
+export const getDeviceFingerprint = () => {
   const navigatorInfo = window.navigator;
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown';
   return [

@@ -6,6 +6,7 @@ import { getApiErrorMessage } from '../lib/api-error';
 import { formatBusinessDate } from '../lib/business-date';
 import { http } from '../lib/http';
 import { extractProductQuantity, MONEY_FORMULA_VARIABLE_LABELS } from '../lib/money-formula';
+import { moneyFormulaHint } from '../lib/money-formula-hint';
 import MoneyFormulaInput from '../components/MoneyFormulaInput.vue';
 
 type FundingType = string;
@@ -197,6 +198,37 @@ const scanRebateAmount = computed(() => {
   return (
     Math.round((Number(form.scanAmount ?? 0) * scanAmountMultiplier + Number.EPSILON) * 100) / 100
   );
+});
+const formatDisplayAmount = (value: number | undefined) =>
+  `¥ ${Number(value ?? 0).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+const editSummaryItems = computed(() => {
+  if (!isEditMode.value) return [];
+  const settlementTone = (status: SettlementStatus) =>
+    status === 'PAID' ? 'ok' : status === 'EXCEPTION' ? 'warn' : 'pending';
+  const shipmentTone = (status: ShipmentStatus) =>
+    status === 'DELIVERED' ? 'ok' : status === 'EXCEPTION' ? 'warn' : 'info';
+  const dispatchLabel =
+    dispatchStatusOptions.find((option) => option.value === form.dispatchStatus)?.label ?? '';
+  const shipmentLabel =
+    shipmentStatusOptions.find((option) => option.value === form.shipmentStatus)?.label ?? '';
+  const receivableLabel =
+    settlementStatusOptions.find((option) => option.value === form.receivableStatus)?.label ?? '';
+  const submitterLabel =
+    submitterStatusOptions.find((option) => option.value === form.submitterSettlementStatus)
+      ?.label ?? '';
+  return [
+    { label: '下单金额', value: formatDisplayAmount(form.orderAmount), tone: 'neutral' },
+    { label: '结算金额', value: formatDisplayAmount(form.submitterSettlementAmount), tone: 'neutral' },
+    { label: '回款金额', value: formatDisplayAmount(form.saleAmount), tone: 'neutral' },
+    { label: '扫码返利', value: form.rebateScanned ? formatDisplayAmount(scanRebateAmount.value) : '未扫码', tone: form.rebateScanned ? 'ok' : 'pending' },
+    { label: '平台发货', value: dispatchLabel, tone: form.dispatchStatus === 'CANCELLED' ? 'warn' : 'info' },
+    { label: '货物寄件', value: shipmentLabel, tone: shipmentTone(form.shipmentStatus) },
+    { label: '收货佬回款', value: receivableLabel, tone: settlementTone(form.receivableStatus) },
+    { label: '下单人结算', value: submitterLabel, tone: settlementTone(form.submitterSettlementStatus) },
+  ];
 });
 
 const numberValue = (value: string | number | null | undefined) => Number(value ?? 0);
@@ -637,7 +669,12 @@ onMounted(async () => {
       </div>
     </section>
 
-    <el-form :model="form" label-position="top" class="order-form">
+    <el-form
+      :model="form"
+      label-position="top"
+      class="order-form"
+      :class="{ 'is-edit-mode': isEditMode }"
+    >
       <section class="form-panel">
         <div class="section-heading">
           <div>
@@ -650,6 +687,17 @@ onMounted(async () => {
               }}
             </span>
           </div>
+        </div>
+        <div v-if="isEditMode" class="edit-summary-strip">
+          <span
+            v-for="item in editSummaryItems"
+            :key="item.label"
+            class="edit-summary-chip"
+            :class="`is-${item.tone}`"
+          >
+            <small>{{ item.label }}</small>
+            <strong>{{ item.value }}</strong>
+          </span>
         </div>
         <div class="form-grid basic-grid">
           <el-form-item label="下单日期" required class="field-third">
@@ -783,6 +831,27 @@ onMounted(async () => {
           </div>
           <el-button text :icon="Delete" @click="clearMoney">清空金额</el-button>
         </div>
+        <div
+          v-if="moneyFormulaHint.active"
+          class="money-formula-hint"
+          :class="{ 'is-formula-mode': moneyFormulaHint.active.formulaMode }"
+        >
+          <span>{{
+            moneyFormulaHint.active.formulaMode ? '点击变量插入：' : '输入 = 后可使用公式变量'
+          }}</span>
+          <button
+            v-for="label in moneyFormulaHint.active.labels"
+            :key="label"
+            type="button"
+            class="money-variable-chip"
+            :disabled="!moneyFormulaHint.active.formulaMode"
+            :title="`插入 {${label}}`"
+            @mousedown.prevent
+            @click="moneyFormulaHint.active?.insert(label)"
+          >
+            {{ label }}
+          </button>
+        </div>
         <div class="form-grid money-grid">
           <el-form-item label="支付方式" required class="field-full funding-item">
             <div class="funding-fields">
@@ -794,6 +863,7 @@ onMounted(async () => {
                   role="radio"
                   class="card-choice funding-option"
                   :class="{ 'is-selected': form.fundingType === option.value }"
+                  :title="option.hint"
                   :aria-checked="form.fundingType === option.value"
                   @click="form.fundingType = option.value"
                 >
@@ -1127,6 +1197,216 @@ onMounted(async () => {
   align-items: start;
   gap: 16px;
 }
+.order-form.is-edit-mode {
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.92fr) minmax(0, 0.86fr);
+  grid-template-areas: 'basic money status';
+  gap: 10px;
+}
+.order-form.is-edit-mode > .form-panel:nth-of-type(1) {
+  grid-area: basic;
+}
+.order-form.is-edit-mode > .form-panel:nth-of-type(2) {
+  grid-area: money;
+}
+.order-form.is-edit-mode > .form-panel:nth-of-type(3) {
+  grid-area: status;
+}
+.order-form.is-edit-mode .status-panel {
+  grid-column: auto;
+}
+.edit-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.edit-summary-chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  align-items: center;
+  padding: 0 7px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-control);
+  background: var(--app-surface-sunken);
+  color: var(--app-muted);
+  gap: 4px;
+}
+.edit-summary-chip small {
+  color: var(--app-text-placeholder);
+  font-size: var(--app-text-micro);
+  white-space: nowrap;
+}
+.edit-summary-chip strong {
+  min-width: 0;
+  color: var(--app-heading);
+  font-size: var(--app-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edit-summary-chip.is-ok {
+  border-color: transparent;
+  color: var(--app-success);
+  background: var(--app-success-soft);
+}
+.edit-summary-chip.is-ok strong {
+  color: var(--app-success);
+}
+.edit-summary-chip.is-warn {
+  border-color: transparent;
+  color: var(--app-warning);
+  background: var(--app-warning-soft);
+}
+.edit-summary-chip.is-warn strong {
+  color: var(--app-warning);
+}
+.edit-summary-chip.is-info {
+  border-color: transparent;
+  color: var(--app-primary);
+  background: var(--app-primary-soft);
+}
+.edit-summary-chip.is-info strong {
+  color: var(--app-primary);
+}
+.edit-summary-chip.is-pending {
+  border-color: transparent;
+  color: var(--app-warning);
+  background: var(--app-warning-soft);
+}
+.edit-summary-chip.is-pending strong {
+  color: var(--app-warning);
+}
+.order-form.is-edit-mode .form-panel {
+  padding: 12px;
+  box-shadow: var(--app-shadow-sm);
+}
+.order-form.is-edit-mode .section-heading {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+}
+.order-form.is-edit-mode .section-heading span {
+  display: none;
+}
+.order-form.is-edit-mode .form-grid {
+  gap: 0 8px;
+}
+.order-form.is-edit-mode .form-grid :deep(.el-form-item) {
+  margin-bottom: 9px;
+}
+.order-form.is-edit-mode .form-grid :deep(.el-form-item__label) {
+  margin-bottom: 3px;
+  font-size: var(--app-text-xs);
+  line-height: 1.2;
+}
+.order-form.is-edit-mode .field-help {
+  display: none;
+}
+.order-form.is-edit-mode .compact-textarea :deep(.el-textarea__inner) {
+  min-height: 44px !important;
+}
+.order-form.is-edit-mode .funding-options {
+  padding: 3px;
+  gap: 3px;
+}
+.order-form.is-edit-mode .funding-option {
+  min-height: 34px;
+  padding: 4px 7px;
+}
+.order-form.is-edit-mode .funding-option strong {
+  font-size: var(--app-text-sm);
+}
+.order-form.is-edit-mode .funding-option small {
+  display: none;
+}
+.order-form.is-edit-mode .scan-amount-field,
+.order-form.is-edit-mode .scan-rebate-result {
+  min-height: 46px;
+  padding: 5px 8px;
+}
+.order-form.is-edit-mode .scan-rebate-result strong {
+  font-size: var(--app-text-base);
+}
+.order-form.is-edit-mode .status-grid {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.order-form.is-edit-mode .status-card {
+  padding: 10px;
+}
+.order-form.is-edit-mode .status-card-heading {
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row;
+  margin-bottom: 6px;
+  gap: 8px;
+}
+.order-form.is-edit-mode .status-card-heading strong {
+  font-size: var(--app-text-sm);
+}
+.order-form.is-edit-mode .status-card-heading span,
+.order-form.is-edit-mode .status-card-note {
+  display: none;
+}
+.order-form.is-edit-mode .status-options {
+  margin-bottom: 7px;
+  gap: 4px;
+}
+.order-form.is-edit-mode .status-choice {
+  height: 27px;
+}
+.order-form.is-edit-mode .dispatch-status-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.order-form.is-edit-mode .edit-reason-field {
+  margin-top: 8px !important;
+}
+.order-form.is-edit-mode .edit-reason-field :deep(.el-textarea__inner) {
+  min-height: 42px !important;
+}
+.money-formula-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-control);
+  background: var(--app-surface-sunken);
+  color: var(--app-muted);
+  gap: 4px;
+  font-size: var(--app-text-micro);
+}
+.money-formula-hint.is-formula-mode {
+  border-color: color-mix(in srgb, var(--app-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--app-primary) 5%, var(--app-card-solid));
+}
+.money-formula-hint > span {
+  color: var(--app-text-subtle);
+  white-space: nowrap;
+}
+.money-variable-chip {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--app-primary) 24%, var(--app-border));
+  border-radius: var(--app-radius-chip);
+  color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 7%, var(--app-card-solid));
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--app-text-micro);
+}
+.money-variable-chip:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--app-primary) 46%, var(--app-border));
+  background: color-mix(in srgb, var(--app-primary) 12%, var(--app-card-solid));
+}
+.money-variable-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
 .form-panel {
   min-width: 0;
   padding: 16px;
@@ -1352,6 +1632,13 @@ onMounted(async () => {
 @media (max-width: 1180px) {
   .order-form {
     grid-template-columns: 1fr;
+  }
+  .order-form.is-edit-mode {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'basic'
+      'money'
+      'status';
   }
   .status-grid {
     grid-template-columns: 1fr;

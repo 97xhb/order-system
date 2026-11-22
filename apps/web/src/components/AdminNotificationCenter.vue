@@ -7,9 +7,10 @@ import {
   FullScreen,
   Minus,
 } from '@element-plus/icons-vue';
-import { ElMessage, ElNotification } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getApiErrorMessage } from '../lib/api-error';
+import { subscribeAdminEvents } from '../lib/event-stream';
 import { http } from '../lib/http';
 
 interface NotificationMessage {
@@ -24,11 +25,13 @@ interface NotificationMessage {
 
 const visible = ref(false);
 const expanded = ref(false);
+const root = ref<HTMLElement | null>(null);
 const loading = ref(false);
 const messages = ref<NotificationMessage[]>([]);
 const unreadCount = ref(0);
 let pollTimer: number | undefined;
-let lastUnreadCount = 0;
+let stopStream: (() => void) | undefined;
+let pollInFlight = false;
 
 const hasUnread = computed(() => unreadCount.value > 0);
 
@@ -54,6 +57,8 @@ const formatTime = (value: string) => {
 
 const loadMessages = async (silent = false) => {
   if (!silent) loading.value = true;
+  if (pollInFlight) return;
+  pollInFlight = true;
   try {
     const [listResponse, countResponse] = await Promise.all([
       http.get<NotificationMessage[]>('/admin/notifications/messages', {
@@ -63,19 +68,6 @@ const loadMessages = async (silent = false) => {
     ]);
     messages.value = listResponse.data;
     const nextUnread = Number(countResponse.data) || 0;
-    if (nextUnread > lastUnreadCount && lastUnreadCount > 0) {
-      const latest = listResponse.data[0];
-      if (latest) {
-        ElNotification({
-          title: latest.title,
-          message: latest.content.split('\n')[0] ?? '',
-          type: 'info',
-          duration: 6000,
-          position: 'bottom-right',
-        });
-      }
-    }
-    lastUnreadCount = nextUnread;
     unreadCount.value = nextUnread;
   } catch (error) {
     if (!silent) {
@@ -83,7 +75,25 @@ const loadMessages = async (silent = false) => {
     }
   } finally {
     loading.value = false;
+    pollInFlight = false;
   }
+};
+
+// 切回浏览器标签页或窗口重新获得焦点时立刻拉一次，避免等待下一个轮询周期
+const refreshWhenVisible = () => {
+  if (!document.hidden) void loadMessages(true);
+};
+
+const handleStreamEvent = (event: {
+  type: 'notification' | 'orders-changed' | 'ping';
+  message?: NotificationMessage;
+}) => {
+  if (event.type !== 'notification' || !event.message) return;
+  const incoming = event.message;
+  if (messages.value.some((item) => item.id === incoming.id)) return;
+
+  messages.value = [incoming, ...messages.value].slice(0, 50);
+  unreadCount.value += 1;
 };
 
 const togglePanel = async () => {
@@ -91,6 +101,17 @@ const togglePanel = async () => {
   if (visible.value) {
     await loadMessages();
   }
+};
+
+const handleGlobalPointerdown = (event: PointerEvent) => {
+  if (!visible.value) return;
+  const target = event.target;
+  if (target instanceof Node && root.value?.contains(target)) return;
+  visible.value = false;
+};
+
+const handleGlobalKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') visible.value = false;
 };
 
 const markRead = async (message: NotificationMessage) => {
@@ -137,18 +158,29 @@ const clearMessages = async () => {
 
 onMounted(async () => {
   await loadMessages(true);
+  window.addEventListener('focus', refreshWhenVisible);
+  document.addEventListener('visibilitychange', refreshWhenVisible);
+  document.addEventListener('pointerdown', handleGlobalPointerdown);
+  document.addEventListener('keydown', handleGlobalKeydown);
+  stopStream = subscribeAdminEvents(handleStreamEvent);
+  // SSE 负责实时推送，轮询仅作为兜底（频率放低避免无谓请求）
   pollTimer = window.setInterval(() => {
     void loadMessages(true);
-  }, 15_000);
+  }, 60_000);
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshWhenVisible);
+  document.removeEventListener('visibilitychange', refreshWhenVisible);
+  document.removeEventListener('pointerdown', handleGlobalPointerdown);
+  document.removeEventListener('keydown', handleGlobalKeydown);
+  stopStream?.();
   if (pollTimer) window.clearInterval(pollTimer);
 });
 </script>
 
 <template>
-  <div class="notification-center">
+  <div ref="root" class="notification-center">
     <transition name="notification-fade">
       <section
         v-show="visible"

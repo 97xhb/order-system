@@ -6,6 +6,7 @@ import {
 } from '@prisma/client';
 import type { AuthenticatedAdmin } from '../auth/auth.types';
 import type { PrismaService } from '../prisma/prisma.service';
+import { createAdminEventsStub } from '../realtime/admin-events.stub';
 import { OrdersService } from './orders.service';
 
 describe('OrdersService revert to pending', () => {
@@ -37,7 +38,7 @@ describe('OrdersService revert to pending', () => {
       },
       $transaction: jest.fn(),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await expect(
       service.revertToPending('order-approved', { reason: 'x' }, admin),
@@ -54,7 +55,7 @@ describe('OrdersService revert to pending', () => {
       },
       $transaction: jest.fn(),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     await expect(
       service.revertToPending('order-approved', { reason: 'x' }, admin),
@@ -82,7 +83,7 @@ describe('OrdersService revert to pending', () => {
           callback(transaction),
       ),
     } as unknown as PrismaService;
-    const service = new OrdersService(prisma);
+    const service = new OrdersService(prisma, createAdminEventsStub());
 
     const result = await service.revertToPending(
       existing.id,
