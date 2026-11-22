@@ -1187,15 +1187,55 @@ docker compose --env-file .env.docker logs --tail=100 api
 
 每次更新都按以下顺序。
 
+> 本项目已有飞牛专用执行脚本：`D:\Documents\ChatGPT\飞牛FnOs\fnos_ssh.py`。
+> 凭据在同目录 `hosts.json`，不要重复向维护者索要；部署命令必须直接用该脚本执行。
+> 订单系统在飞牛的实际数据库账号是 `xhb`，数据库是 `order_system`，不要使用模板里的 `order_app`。
+
 ### 18.1 更新前备份
 
 先完成数据库备份和 .env.docker 备份。
 
 ### 18.2 放入新代码
 
-飞牛 NAS 默认使用本地直传：在开发机完成提交和推送后，把同一份本地源码
-上传并覆盖部署目录中的程序文件。不要覆盖 `.env.docker`、`backups` 和附件目录。
-然后执行：
+飞牛 NAS 默认使用本地直传：在开发机完成提交和推送后，从 Git 提交导出源码，并
+用 SFTP 直传覆盖部署目录中的程序文件。不要覆盖 `.env.docker`、`backups` 和附件目录。
+
+在 Windows 开发机按下面顺序执行（`D:\Documents\ChatGPT\飞牛FnOs` 是飞牛运维脚本目录）：
+
+```powershell
+# 1. 从本地 Git HEAD 导出源码，不让 NAS 访问 GitHub
+& 'C:\Program Files\Git\cmd\git.exe' archive --format=tar.gz `
+  --output='.local-data\order-system-local.tar.gz' HEAD
+
+# 2. SFTP 直传源码包
+python D:\Documents\ChatGPT\飞牛FnOs\fnos_push.py `
+  D:\Documents\ChatGPT\下单登记系统\.local-data\order-system-local.tar.gz `
+  /tmp/order-system-local.tar.gz
+
+# 3. 备份飞牛数据库（实际用户是 xhb）
+python D:\Documents\ChatGPT\飞牛FnOs\fnos_ssh.py -s `
+  'cd /vol1/1000/docker/order-system && mkdir -p backups && docker compose --env-file .env.docker exec -T db pg_dump -U xhb -d order_system -Fc > backups/pre-update-manual.dump'
+
+# 4. 解压覆盖程序文件（保留 .env.docker / backups / 数据卷）
+python D:\Documents\ChatGPT\飞牛FnOs\fnos_ssh.py -s `
+  'cd /vol1/1000/docker/order-system && tar -xzf /tmp/order-system-local.tar.gz && rm -f /tmp/order-system-local.tar.gz'
+
+# 5. 后台构建，不要使用 --pull，也不要让 NAS 重新访问 GitHub
+python D:\Documents\ChatGPT\飞牛FnOs\fnos_ssh.py -s -t 60 `
+  'cd /vol1/1000/docker/order-system && nohup sh -c "docker compose --env-file .env.docker build api web > /tmp/order-build.log 2>&1; echo EXIT:$? >> /tmp/order-build.log" >/dev/null 2>&1 & echo started'
+
+# 6. 轮询构建；看到 EXIT:0 后再重启
+python D:\Documents\ChatGPT\飞牛FnOs\fnos_ssh.py -s -t 30 `
+  'tail -5 /tmp/order-build.log; pgrep -f "docker compose --env-file .env.docker build" >/dev/null && echo BUILDING || echo DONE'
+
+# 7. 启动并检查
+python D:\Documents\ChatGPT\飞牛FnOs\fnos_ssh.py -s -t 60 `
+  'cd /vol1/1000/docker/order-system && docker compose --env-file .env.docker up -d && sleep 20 && docker compose --env-file .env.docker ps --format "{{.Service}} {{.Status}}"'
+
+# 8. 健康检查
+python D:\Documents\ChatGPT\飞牛FnOs\fnos_ssh.py -s `
+  'curl -s http://127.0.0.1:8191/api'
+```
 
 ```bash
 sh scripts/update-docker.sh

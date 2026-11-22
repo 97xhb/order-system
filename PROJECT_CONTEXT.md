@@ -83,7 +83,7 @@
 - 产品规则：`docs/requirements.md`
 - UI：`docs/ui-guidelines.md`
 - 本机开发：`docs/development.md`
-- 正式部署：`docs/deployment.md`
+- 正式部署：`docs/deployment.md` 第 18 节；飞牛执行凭据与脚本在 `D:\Documents\ChatGPT\飞牛FnOs\fnos_ssh.py` / `hosts.json`，飞牛数据库账号为 `xhb`、库为 `order_system`
 - 架构：`docs/architecture.md`
 - 数据字段：`docs/data-dictionary.md`
 - 返利转换协议：`docs/affiliate-rebate.md`、`docs/youzai-affiliate-protocol.md`
