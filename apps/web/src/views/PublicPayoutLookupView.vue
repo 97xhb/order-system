@@ -263,8 +263,17 @@ const fieldClass = (field: PayoutQueryFieldOption) => ({
   'money-cell': isMoneyField(field.key) || field.customFieldType === 'MONEY',
   'settlement-money': field.key === 'settlementAmount',
 });
-const settlementTagType = (order: HistoryOrder) =>
-  settlementTypes[String(fieldValue(order, 'settlementStatus')) as SettlementStatus] ?? 'info';
+const statusPillTones: Record<string, string> = {
+  UNPAID: 'is-pending',
+  PARTIAL: 'is-pending',
+  PAID: 'is-ok',
+  EXCEPTION: 'is-warn',
+  NOT_SHIPPED: 'is-muted',
+  SHIPPED: 'is-info',
+  DELIVERED: 'is-ok',
+};
+const statusPillClass = (status: unknown) =>
+  statusPillTones[String(status)] ?? 'is-muted';
 
 const payoutTypeLabels: Record<PayoutType, string> = {
   WECHAT: '微信转账',
@@ -295,12 +304,6 @@ const dispatchStatusLabels: Record<string, string> = {
   PARTIALLY_SHIPPED: '部分发货',
   DELIVERED: '已签收',
   CANCELLED: '已取消',
-};
-
-const settlementTypes: Record<SettlementStatus, 'danger' | 'success' | 'warning'> = {
-  UNPAID: 'danger',
-  PAID: 'success',
-  EXCEPTION: 'warning',
 };
 
 const normalizeCode = (value: string) => value.trim().toUpperCase();
@@ -594,14 +597,20 @@ onMounted(() => void load());
                   :data-label="field.label"
                 >
                   <template v-if="field.key === 'settlementStatus'">
-                    <el-tag :type="settlementTagType(order)" size="small" effect="light">
+                    <span
+                      class="public-status-pill"
+                      :class="statusPillClass(fieldValue(order, field.key))"
+                    >
                       {{ fieldText(order, field) }}
-                    </el-tag>
+                    </span>
                   </template>
                   <template v-else-if="field.key === 'shipmentStatus'">
-                    <el-tag size="small" effect="light">
+                    <span
+                      class="public-status-pill"
+                      :class="statusPillClass(fieldValue(order, field.key))"
+                    >
                       {{ fieldText(order, field) }}
-                    </el-tag>
+                    </span>
                   </template>
                   <template v-else>{{ fieldText(order, field) }}</template>
                 </span>
@@ -994,14 +1003,16 @@ footer {
 }
 
 .orders-table {
-  overflow: hidden;
+  overflow-x: auto;
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-radius-card);
+  scrollbar-gutter: stable;
 }
 
 .order-grid {
   display: grid;
   grid-template-columns: var(--query-grid-columns);
+  min-width: max-content;
   align-items: center;
   gap: 10px;
 }
@@ -1060,6 +1071,60 @@ footer {
   margin-top: 16px;
 }
 
+.public-status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--app-radius-control);
+  color: var(--app-muted);
+  background: var(--app-surface-subtle);
+  font-size: var(--app-text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.public-status-pill::before {
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--app-text-placeholder);
+  content: '';
+}
+.public-status-pill.is-ok {
+  color: var(--app-success);
+  background: var(--app-success-soft);
+}
+.public-status-pill.is-ok::before {
+  background: var(--app-success);
+}
+.public-status-pill.is-info {
+  color: var(--app-primary);
+  background: var(--app-primary-soft);
+}
+.public-status-pill.is-info::before {
+  background: var(--app-primary);
+}
+.public-status-pill.is-pending {
+  color: var(--app-warning);
+  background: var(--app-warning-soft);
+}
+.public-status-pill.is-pending::before {
+  background: var(--app-warning);
+}
+.public-status-pill.is-warn {
+  color: var(--app-danger);
+  background: var(--app-danger-soft);
+}
+.public-status-pill.is-warn::before {
+  background: var(--app-danger);
+}
+.public-status-pill.is-muted {
+  color: var(--app-muted);
+  background: var(--app-surface-subtle);
+}
+
 .empty-guide {
   display: flex;
   align-items: center;
@@ -1112,6 +1177,8 @@ footer {
   }
 
   .order-grid {
+    min-width: 100%;
+    width: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 

@@ -280,11 +280,17 @@ const statusLabels: Record<string, string> = {
   APPROVED: '管理员已确认',
   REJECTED: '已驳回',
 };
-const statusTypes: Record<string, 'warning' | 'success' | 'danger' | 'info'> = {
-  DRAFT: 'info',
-  PENDING: 'warning',
-  APPROVED: 'success',
-  REJECTED: 'danger',
+const statusPillTones: Record<string, string> = {
+  DRAFT: 'is-muted',
+  PENDING: 'is-pending',
+  APPROVED: 'is-ok',
+  REJECTED: 'is-warn',
+};
+const settlementPillTones: Record<string, string> = {
+  UNPAID: 'is-pending',
+  PARTIAL: 'is-pending',
+  PAID: 'is-ok',
+  EXCEPTION: 'is-warn',
 };
 const payoutLabels: Record<string, string> = {
   UNPAID: '未结算',
@@ -1736,9 +1742,13 @@ onMounted(() => void load());
               {{ formatBusinessDate(order.orderedAt) }}</span
             >
           </div>
-          <el-tag :type="statusTypes[order.reviewStatus]">{{
+          <span
+            class="public-status-pill"
+            :class="statusPillTones[order.reviewStatus]"
+            style="margin-top: 2px"
+            >{{
             statusLabels[order.reviewStatus]
-          }}</el-tag>
+          }}</span>
         </div>
         <div class="order-info">
           <span v-if="order.productName" class="order-product">
@@ -1749,7 +1759,10 @@ onMounted(() => void load());
               order.wechatNickname || order.submitter.nickname || order.submitter.name
             }}</span
           ><span>结算金额：¥{{ Number(order.submitterSettlementAmount).toFixed(2) }}</span
-          ><span :class="`settlement-${order.submitterSettlementStatus.toLowerCase()}`">{{
+          ><span
+            class="public-status-pill"
+            :class="settlementPillTones[order.submitterSettlementStatus]"
+            >{{
             payoutLabels[order.submitterSettlementStatus]
           }}</span>
         </div>
@@ -2247,6 +2260,17 @@ footer {
 .form-description :deep(div:last-child) {
   margin-bottom: 0;
 }
+.scheme-summary-product-rich :deep(a),
+.form-description :deep(a) {
+  color: var(--app-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.scheme-summary-product-rich :deep(a:hover),
+.form-description :deep(a:hover) {
+  opacity: 0.82;
+}
 .public-form {
   display: grid;
   margin-top: 14px;
@@ -2670,17 +2694,56 @@ footer {
   gap: 7px;
 }
 .order-actions :deep(.el-button) {
-  border-radius: var(--app-radius-card);
+  height: 28px;
+  border-radius: var(--app-radius-control);
+  font-size: var(--app-text-xs);
+  font-weight: 650;
 }
-.settlement-paid {
+.public-status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--app-radius-control);
+  color: var(--app-muted);
+  background: var(--app-surface-subtle);
+  font-size: var(--app-text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.public-status-pill::before {
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--app-text-placeholder);
+  content: '';
+}
+.public-status-pill.is-ok {
   color: var(--app-success);
-  font-weight: 600;
+  background: var(--app-success-soft);
 }
-.settlement-partial,
-.settlement-unpaid,
-.settlement-exception {
+.public-status-pill.is-ok::before {
+  background: var(--app-success);
+}
+.public-status-pill.is-pending {
+  color: var(--app-warning);
+  background: var(--app-warning-soft);
+}
+.public-status-pill.is-pending::before {
+  background: var(--app-warning);
+}
+.public-status-pill.is-warn {
   color: var(--app-danger);
-  font-weight: 600;
+  background: var(--app-danger-soft);
+}
+.public-status-pill.is-warn::before {
+  background: var(--app-danger);
+}
+.public-status-pill.is-muted {
+  color: var(--app-muted);
+  background: var(--app-surface-subtle);
 }
 footer {
   padding-top: 18px;

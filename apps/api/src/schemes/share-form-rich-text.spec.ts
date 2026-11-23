@@ -65,6 +65,27 @@ describe('sanitizeShareFormRichText', () => {
     expect(result).not.toContain('width:110%');
   });
 
+  it('keeps safe links and forces them to open safely', () => {
+    const result = sanitizeShareFormRichText(
+      '<p><a href="https://example.com/apply" target="_self">提交入口</a></p>',
+    );
+
+    expect(result).toContain('<a href="https://example.com/apply"');
+    expect(result).toContain('target="_blank"');
+    expect(result).toContain('rel="noopener noreferrer"');
+    expect(result).toContain('提交入口');
+  });
+
+  it('rejects unsafe link schemes', () => {
+    const result = sanitizeShareFormRichText(
+      '<p><a href="javascript:alert(1)">链接</a></p>',
+    );
+
+    expect(result).not.toContain('javascript');
+    expect(result).not.toContain('alert');
+    expect(result).toContain('链接');
+  });
+
   it('extracts readable multiline text from formatted scheme content', () => {
     expect(
       richTextToPlainText(

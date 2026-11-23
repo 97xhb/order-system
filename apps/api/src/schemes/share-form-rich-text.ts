@@ -27,6 +27,7 @@ export function sanitizeShareFormRichText(value: string | null | undefined) {
       'font',
       'img',
       'hr',
+      'a',
     ],
     allowedAttributes: {
       font: ['color', 'size'],
@@ -34,6 +35,7 @@ export function sanitizeShareFormRichText(value: string | null | undefined) {
       p: ['style'],
       div: ['style'],
       img: ['src', 'alt', 'style'],
+      a: ['href', 'target', 'rel'],
     },
     allowedStyles: {
       '*': {
@@ -49,6 +51,17 @@ export function sanitizeShareFormRichText(value: string | null | undefined) {
     },
     allowedSchemesByTag: {
       img: ['data'],
+      a: ['http', 'https'],
+    },
+    transformTags: {
+      a: (_tagName, attribs) => ({
+        tagName: 'a',
+        attribs: {
+          ...attribs,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        },
+      }),
     },
     allowProtocolRelative: false,
     exclusiveFilter: (frame) =>

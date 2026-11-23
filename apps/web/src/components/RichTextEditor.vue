@@ -55,6 +55,61 @@ const hasEditorRichContent = (element: HTMLElement) => Boolean(element.querySele
 const editorFallbackText = (element: HTMLElement) =>
   element.querySelector('img') ? '[图片]' : element.querySelector('hr') ? '[分割线]' : '';
 
+const URL_PATTERN = /https?:\/\/[^\s<>"']+/gi;
+const URL_TRAILING_PUNCTUATION = /[.,;:!?)\]}'">）。，；：！？】》]+$/;
+
+const linkifyTextNodes = (root: HTMLElement) => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!node.nodeValue?.trim() || parent?.closest('a, img, script, style')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return URL_PATTERN.test(node.nodeValue)
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_REJECT;
+    },
+  });
+
+  const textNodes: Text[] = [];
+  let currentNode = walker.nextNode() as Text | null;
+  while (currentNode) {
+    textNodes.push(currentNode);
+    currentNode = walker.nextNode() as Text | null;
+  }
+  for (const textNode of textNodes) {
+    const value = textNode.nodeValue ?? '';
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    URL_PATTERN.lastIndex = 0;
+    for (const match of value.matchAll(URL_PATTERN)) {
+      const index = match.index ?? 0;
+      const href = match[0].replace(URL_TRAILING_PUNCTUATION, '');
+      if (!href) continue;
+      if (index > cursor) {
+        fragment.appendChild(document.createTextNode(value.slice(cursor, index)));
+      }
+      const anchor = document.createElement('a');
+      anchor.href = href;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.textContent = href;
+      fragment.appendChild(anchor);
+      cursor = index + href.length;
+      if (match[0].length > href.length) {
+        fragment.appendChild(
+          document.createTextNode(value.slice(cursor, index + match[0].length)),
+        );
+        cursor = index + match[0].length;
+      }
+    }
+    if (cursor < value.length) {
+      fragment.appendChild(document.createTextNode(value.slice(cursor)));
+    }
+    textNode.replaceWith(fragment);
+  }
+};
+
 const serializeEditorContent = (element: HTMLElement) => {
   const clone = element.cloneNode(true) as HTMLElement;
   clone
@@ -139,6 +194,11 @@ const clearSelectedImage = () => {
 
 const handleEditorClick = (event: MouseEvent) => {
   const target = event.target;
+  if (target instanceof HTMLAnchorElement && editor.value?.contains(target)) {
+    event.preventDefault();
+    window.open(target.href, '_blank', 'noopener,noreferrer');
+    return;
+  }
   if (!(target instanceof HTMLImageElement)) {
     clearSelectedImage();
     return;
@@ -167,6 +227,13 @@ const handleEditorInput = () => {
   if (selectedImage.value && !editor.value?.contains(selectedImage.value)) {
     clearSelectedImage();
   }
+  emitContent();
+};
+
+const handleEditorBlur = () => {
+  const element = editor.value;
+  if (!element) return;
+  linkifyTextNodes(element);
   emitContent();
 };
 
@@ -258,6 +325,7 @@ const handlePaste = (event: ClipboardEvent) => {
   event.preventDefault();
   restoreSelection();
   document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') ?? '');
+  if (editor.value) linkifyTextNodes(editor.value);
   emitContent();
   rememberSelection();
 };
@@ -417,6 +485,7 @@ onMounted(() => nextTick(renderValue));
       @mouseup="rememberSelection"
       @focus="rememberSelection"
       @paste="handlePaste"
+      @blur="handleEditorBlur"
     ></div>
     <div class="rich-text-counter" :class="{ 'is-over-limit': plainTextLength > maxLength }">
       {{ plainTextLength }} / {{ maxLength }}
@@ -614,6 +683,17 @@ onMounted(() => nextTick(renderValue));
   margin: 14px 0;
   border: 0;
   border-top: 1px solid color-mix(in srgb, var(--app-border) 88%, transparent);
+}
+.rich-text-editor :deep(a) {
+  color: var(--app-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.rich-text-editor :deep(a:hover) {
+  color: var(--app-primary);
+  opacity: 0.82;
 }
 .rich-text-editor:empty::before {
   color: var(--app-muted);
