@@ -3,11 +3,13 @@ import { Check, Delete, DocumentCopy } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { getApiErrorMessage } from '../lib/api-error';
+import { normalizePurchaseAddress } from '../lib/address-format';
 import { formatBusinessDate } from '../lib/business-date';
 import { http } from '../lib/http';
 import { extractProductQuantity, MONEY_FORMULA_VARIABLE_LABELS } from '../lib/money-formula';
 import { moneyFormulaHint } from '../lib/money-formula-hint';
 import MoneyFormulaInput from '../components/MoneyFormulaInput.vue';
+import { useSystemStore } from '../stores/system';
 
 type FundingType = string;
 type DispatchStatus = 'NOT_SHIPPED' | 'SHIPPED' | 'PARTIALLY_SHIPPED' | 'DELIVERED' | 'CANCELLED';
@@ -184,6 +186,8 @@ const createEmptyDraft = (): OrderDraft => ({
 });
 
 const form = reactive<OrderDraft>(createEmptyDraft());
+const system = useSystemStore();
+const moneyFormKey = ref(0);
 const formulaVariables = computed(() => ({
   下单金额: form.orderAmount ?? 0,
   支付优惠: form.paymentDiscountAmount ?? 0,
@@ -304,6 +308,7 @@ const applyOrder = (order: EditableOrder | null | undefined) => {
     editReason: '',
     notes: order.notes ?? '',
   });
+  moneyFormKey.value += 1;
 };
 
 const readPrevious = (): Partial<OrderDraft> | null => {
@@ -375,6 +380,11 @@ const reusePreviousAddress = () => {
   }
   form.purchaseAddress = previous.purchaseAddress;
   ElMessage.success('已填入上一单地址');
+};
+
+const formatPurchaseAddress = () => {
+  if (!system.purchaseAddressAutoFormat) return;
+  form.purchaseAddress = normalizePurchaseAddress(form.purchaseAddress);
 };
 
 const clearMoney = () => {
@@ -805,7 +815,13 @@ onMounted(async () => {
             />
           </el-form-item>
           <el-form-item label="下单地址" class="field-full compact-textarea">
-            <el-input v-model="form.purchaseAddress" type="textarea" :rows="2" />
+            <el-input
+              v-model="form.purchaseAddress"
+              type="textarea"
+              :rows="2"
+              placeholder="支持收件人-电话-地址、收件人-地址或纯地址"
+              @blur="formatPurchaseAddress"
+            />
             <div class="address-quick-actions">
               <span>快捷添加</span>
               <el-button v-if="!isEditMode" size="small" round @click="reusePreviousAddress"
@@ -852,7 +868,7 @@ onMounted(async () => {
             {{ label }}
           </button>
         </div>
-        <div class="form-grid money-grid">
+        <div :key="moneyFormKey" class="form-grid money-grid">
           <el-form-item label="支付方式" required class="field-full funding-item">
             <div class="funding-fields">
               <div class="funding-options" role="radiogroup" aria-label="支付方式">

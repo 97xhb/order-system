@@ -19,9 +19,11 @@ import { useRoute } from 'vue-router';
 import type { SheetData } from 'write-excel-file/browser';
 import { resolveThemeColor } from '../lib/theme-color';
 import { getApiErrorMessage } from '../lib/api-error';
+import { normalizePurchaseAddress } from '../lib/address-format';
 import { formatBusinessDate } from '../lib/business-date';
 import { subscribeAdminEvents } from '../lib/event-stream';
 import { http } from '../lib/http';
+import { useSystemStore } from '../stores/system';
 import {
   extractProductQuantity,
   MONEY_FORMULA_VARIABLE_LABELS,
@@ -202,6 +204,7 @@ const defaultCopyColumnKeys = ['inboundTrackingNo', 'shipmentTrackingNo'];
 const serialSortStorageKey = 'order-system:order-serial-sort';
 
 const rows = ref<OrderRow[]>([]);
+const system = useSystemStore();
 const options = reactive<NonNullable<OrdersResponse['options']>>({
   platforms: [],
   categories: [],
@@ -262,8 +265,6 @@ const filteredSummary = reactive({
   settledProfit: 0 as string | number,
   saleAmount: 0 as string | number,
 });
-const batchCustomerSaving = ref(false);
-const batchSubmitterSaving = ref(false);
 const selectedRows = ref<OrderRow[]>([]);
 const copyPopoverVisible = ref(false);
 const copyColumnKeys = ref<string[]>([...defaultCopyColumnKeys]);
@@ -975,25 +976,6 @@ const clearFilters = () => {
 const canSelectOrder = ({ row }: { row: OrderRow }) => row.reviewStatus === 'APPROVED';
 
 const selectableRows = computed(() => rows.value.filter((row) => canSelectOrder({ row })));
-const selectedCustomerRows = computed(() =>
-  selectedRows.value.filter(
-    (row) => row.reviewStatus === 'APPROVED' && row.receivableStatus !== 'PAID',
-  ),
-);
-const selectedSubmitterRows = computed(() =>
-  selectedRows.value.filter(
-    (row) => row.reviewStatus === 'APPROVED' && row.submitterSettlementStatus !== 'PAID',
-  ),
-);
-const selectedSettlementTotal = computed(() =>
-  selectedSubmitterRows.value.reduce(
-    (total, row) => total + Number(row.submitterSettlementAmount),
-    0,
-  ),
-);
-const selectedReceivableTotal = computed(() =>
-  selectedCustomerRows.value.reduce((total, row) => total + Number(row.saleAmount), 0),
-);
 const selectedOrdersSummary = computed(() =>
   selectedRows.value.reduce(
     (summary, row) => ({
@@ -1043,6 +1025,7 @@ const orderRowClassName = ({ row }: { row: OrderRow }) =>
 const marquee = reactive({
   pending: false,
   active: false,
+  cancelled: false,
   startX: 0,
   startY: 0,
   currentX: 0,
@@ -1090,6 +1073,7 @@ const rowsInRange = (startId: string, endId: string): OrderRow[] => {
 };
 
 const commitMarqueeSelection = (endId: string) => {
+  if (marquee.cancelled || marquee.currentY >= marquee.startY) return;
   const picked = rowsInRange(marqueeAnchorId, endId);
   if (!picked.length) return;
   const pickedIds = new Set(picked.map((row) => row.id));
@@ -1109,8 +1093,21 @@ const handleMarqueeMove = (event: MouseEvent) => {
   if (!marquee.pending) return;
   const distance = Math.abs(event.clientY - marquee.startY);
   if (!marquee.active && distance < 5) return;
+  // 仅允许「右下角往左上角」框选：先向上拖动才启用，向下拖动直接取消。
+  if (event.clientY >= marquee.startY) {
+    if (marquee.active) {
+      marquee.active = false;
+      marquee.cancelled = true;
+      document.body.classList.remove('is-marquee-dragging');
+      selectedRows.value = marqueeBaseIds
+        .map((id) => rows.value.find((row) => row.id === id))
+        .filter((row): row is OrderRow => Boolean(row));
+    }
+    return;
+  }
   if (!marquee.active) {
     marquee.active = true;
+    marquee.cancelled = false;
     marqueeBaseIds = selectedRows.value.map((row) => row.id);
     document.body.classList.add('is-marquee-dragging');
     // 只有真的开始拖动框选时，才终止浏览器原生文本选择。
@@ -1127,6 +1124,7 @@ const handleMarqueeMove = (event: MouseEvent) => {
 const handleMarqueeUp = () => {
   marquee.pending = false;
   marquee.active = false;
+  marquee.cancelled = false;
   document.body.classList.remove('is-marquee-dragging');
   document.removeEventListener('mousemove', handleMarqueeMove);
   document.removeEventListener('mouseup', handleMarqueeUp);
@@ -1938,89 +1936,6 @@ watch(
   { deep: true },
 );
 
-const batchMarkPaid = async (target: 'CUSTOMER' | 'SUBMITTER') => {
-  if (!selectedRows.value.length) {
-    ElMessage.warning('请先勾选需要批量处理的订单');
-    return;
-  }
-
-  const isCustomer = target === 'CUSTOMER';
-  const targetRows = isCustomer ? selectedCustomerRows.value : selectedSubmitterRows.value;
-  if (!targetRows.length) {
-    ElMessage.warning(isCustomer ? '勾选的订单均已收到回款' : '勾选的订单均已给下单人结算');
-    return;
-  }
-
-  const submitterIds = new Set(targetRows.map((row) => row.submitter.id));
-  if (!isCustomer && submitterIds.size !== 1) {
-    ElMessage.warning('一次只能给同一个下单人批量结算，请先按下单人筛选');
-    return;
-  }
-
-  const excludedCount = selectedRows.value.length - targetRows.length;
-  const total = isCustomer ? selectedReceivableTotal.value : selectedSettlementTotal.value;
-  const title = isCustomer ? '批量标记收货佬已回款' : '批量给下单人结算';
-  const completedLabel = isCustomer ? '已回款' : '已结算';
-  const submitterName = targetRows[0]?.submitter.name ?? '该下单人';
-  const targetDescription = isCustomer ? '' : `“${submitterName}”的 `;
-  const excludedDescription = excludedCount
-    ? ` 已自动排除 ${excludedCount} 笔已完成该项回款的订单。`
-    : '';
-  try {
-    await ElMessageBox.confirm(
-      `确定将${targetDescription}${targetRows.length} 笔订单统一标记为${completedLabel}吗？金额合计 ${money(total)}。${excludedDescription}`,
-      title,
-      {
-        type: 'success',
-        confirmButtonText: `确认${completedLabel}`,
-        cancelButtonText: '取消',
-      },
-    );
-
-    if (isCustomer) batchCustomerSaving.value = true;
-    else batchSubmitterSaving.value = true;
-    const results = await Promise.allSettled(
-      targetRows.map((row) =>
-        http.patch(
-          `/admin/orders/${row.id}/progress`,
-          isCustomer
-            ? {
-                shipmentStatus: 'DELIVERED',
-                customerReceivedAmount: Number(row.saleAmount),
-                receivableStatus: 'PAID',
-                reason: '批量标记收货佬已回款',
-              }
-            : {
-                submitterPaidAmount: Number(row.submitterSettlementAmount),
-                submitterSettlementStatus: 'PAID',
-                reason: '批量标记给下单人已结算',
-              },
-        ),
-      ),
-    );
-    const failedCount = results.filter((result) => result.status === 'rejected').length;
-    const successCount = results.length - failedCount;
-
-    if (failedCount) {
-      ElMessage.warning(
-        `已成功处理 ${successCount} 笔，另有 ${failedCount} 笔处理失败，请重新筛选核对`,
-      );
-    } else {
-      ElMessage.success(
-        `已将 ${successCount} 笔订单统一标记为${isCustomer ? '收货佬已回款' : '给下单人已结算'}`,
-      );
-    }
-    selectedRows.value = [];
-    await load();
-  } catch (error) {
-    if (error === 'cancel' || error === 'close') return;
-    ElMessage.error(getApiErrorMessage(error, `${title}失败`));
-  } finally {
-    if (isCustomer) batchCustomerSaving.value = false;
-    else batchSubmitterSaving.value = false;
-  }
-};
-
 watch(
   () => batchEditForm.shipmentTrackingNo,
   (value) => {
@@ -2048,6 +1963,11 @@ const openBatchEdit = () => {
     amountFormulas: {},
   });
   batchEditVisible.value = true;
+};
+
+const formatBatchPurchaseAddress = () => {
+  if (!system.purchaseAddressAutoFormat) return;
+  batchEditForm.purchaseAddress = normalizePurchaseAddress(batchEditForm.purchaseAddress);
 };
 
 const batchEdit = async () => {
@@ -2730,22 +2650,10 @@ onBeforeUnmount(() => {
         </div>
         <div class="table-toolbar-actions">
           <div
-            v-if="appliedFilterCount || selectedRows.length"
+            v-if="selectedRows.length"
             class="order-summary-stack"
             aria-live="polite"
           >
-            <div v-if="appliedFilterCount" class="filtered-summary" aria-label="筛选订单金额汇总">
-              <span
-                >总结算金额
-                <strong>{{ money(filteredSummary.submitterSettlementAmount) }}</strong></span
-              >
-              <span
-                >总利润 <strong>{{ money(filteredSummary.settledProfit) }}</strong></span
-              >
-              <span
-                >总回款金额 <strong>{{ money(filteredSummary.saleAmount) }}</strong></span
-              >
-            </div>
             <div
               v-if="selectedRows.length"
               class="filtered-summary selected-orders-summary"
@@ -2957,26 +2865,6 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </el-popover>
-            <el-button
-              class="batch-payment-button customer-payment-button"
-              round
-              :disabled="!selectedCustomerRows.length"
-              :loading="batchCustomerSaving"
-              @click="batchMarkPaid('CUSTOMER')"
-            >
-              批量已回款
-              <span v-if="selectedCustomerRows.length">{{ selectedCustomerRows.length }} 笔</span>
-            </el-button>
-            <el-button
-              class="batch-payment-button submitter-payment-button"
-              round
-              :disabled="!selectedSubmitterRows.length"
-              :loading="batchSubmitterSaving"
-              @click="batchMarkPaid('SUBMITTER')"
-            >
-              批量已结算
-              <span v-if="selectedSubmitterRows.length">{{ selectedSubmitterRows.length }} 笔</span>
-            </el-button>
           </div>
           <el-button circle :icon="Refresh" :loading="loading" @click="load" />
         </div>
@@ -3614,6 +3502,7 @@ onBeforeUnmount(() => {
               type="textarea"
               :rows="2"
               placeholder="留空不修改"
+              @blur="formatBatchPurchaseAddress"
             />
           </label>
           <label class="batch-edit-field">
@@ -4300,26 +4189,6 @@ onBeforeUnmount(() => {
 .copy-dropdown-arrow {
   margin-left: 1px;
   font-size: var(--app-text-sm);
-}
-.customer-payment-button {
-  border-color: color-mix(in srgb, var(--app-success) 26%, var(--app-border));
-  color: color-mix(in srgb, var(--app-success) 82%, var(--app-heading));
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--app-success) 10%, transparent) 74%,
-    var(--app-card-solid)
-  );
-}
-.customer-payment-button :deep(span > span) {
-  background: color-mix(in srgb, var(--app-success) 11%, transparent);
-}
-.submitter-payment-button {
-  border-color: color-mix(in srgb, var(--app-primary) 26%, var(--app-border));
-  color: var(--app-primary);
-  background: color-mix(in srgb, var(--app-primary-soft) 74%, var(--app-card-solid));
-}
-.submitter-payment-button :deep(span > span) {
-  background: color-mix(in srgb, var(--app-primary) 12%, transparent);
 }
 .order-workbar {
   min-width: 0;

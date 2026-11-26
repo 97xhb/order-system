@@ -492,9 +492,10 @@ export class NotificationsService {
     };
     try {
       if (channel.type === 'DINGTALK') {
+        const markdownText = content.replace(/\n/g, '  \n');
         await this.postJson(this.dingTalkUrl(channel), {
           msgtype: 'markdown',
-          markdown: { title, text: `${title}\n\n${content}` },
+          markdown: { title, text: `${title}\n\n${markdownText}` },
         });
       } else if (channel.type === 'WECOM') {
         await this.postJson(channel.endpoint, {

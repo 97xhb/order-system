@@ -3,6 +3,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { getApiErrorMessage } from '../lib/api-error';
+import { normalizePurchaseAddress } from '../lib/address-format';
 import { formatBusinessDate } from '../lib/business-date';
 import {
   normalizeDateText,
@@ -273,6 +274,10 @@ const syncDispatchStatusWithTracking = (status: DispatchStatus, inboundTrackingN
   inboundTrackingNo.trim() && status === 'NOT_SHIPPED' ? 'SHIPPED' : status;
 const handleInboundTrackingInput = (value: string) => {
   form.dispatchStatus = syncDispatchStatusWithTracking(form.dispatchStatus, value);
+};
+const formatPurchaseAddress = () => {
+  if (!system.purchaseAddressAutoFormat) return;
+  form.purchaseAddress = normalizePurchaseAddress(form.purchaseAddress);
 };
 const statusLabels: Record<string, string> = {
   DRAFT: '草稿',
@@ -1273,6 +1278,8 @@ onMounted(() => void load());
                   :disabled="!canEditField('purchaseAddress')"
                   type="textarea"
                   :rows="2"
+                  placeholder="支持收件人-电话-地址、收件人-地址或纯地址"
+                  @blur="formatPurchaseAddress"
                 />
               </el-form-item>
               <el-form-item

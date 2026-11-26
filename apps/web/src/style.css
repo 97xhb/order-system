@@ -267,16 +267,16 @@ a {
   opacity: 0.58;
 }
 
-/* 分段式选择卡片：支付方式、扫码返利等二选一/多选控件的统一外观。 */
+/* 分段式选择控件：支付方式、扫码返利等二选一/多选控件的统一外观。 */
 .funding-options {
   display: grid;
   width: 100%;
   grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-radius-control);
-  background: color-mix(in srgb, var(--app-surface-subtle) 86%, transparent);
-  gap: 3px;
+  background: var(--app-surface-subtle);
+  gap: 4px;
 }
 
 .scan-choice-options {
@@ -284,32 +284,42 @@ a {
 }
 
 .funding-option {
-  min-height: 32px;
+  min-height: 34px;
   align-items: center;
   justify-content: center;
-  padding: 0 8px;
+  padding: 0 14px;
   border-color: transparent;
-  border-radius: var(--app-radius-chip);
+  border-radius: var(--app-radius-control);
   background: transparent;
-  color: var(--app-text);
+  color: var(--app-muted);
   cursor: pointer;
   text-align: center;
   transition: 0.18s ease;
 }
 
 .funding-option:hover:not(:disabled) {
+  color: var(--app-heading);
   background: color-mix(in srgb, var(--app-surface-card) 88%, transparent);
+  transform: none;
 }
 
 .funding-option.is-selected {
-  border-color: transparent;
-  color: #fff;
-  background: var(--app-primary);
+  border-color: color-mix(in srgb, var(--app-primary) 30%, transparent);
+  color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary-soft) 82%, transparent);
   box-shadow: none;
 }
 
-.funding-option.is-selected strong {
-  color: #fff;
+.card-choice.funding-option.is-selected {
+  border-color: transparent;
+  color: var(--app-primary);
+  border-color: color-mix(in srgb, var(--app-primary) 30%, transparent);
+  background: color-mix(in srgb, var(--app-primary-soft) 82%, transparent);
+  box-shadow: none;
+}
+
+.card-choice.funding-option.is-selected strong {
+  color: var(--app-primary);
 }
 
 .funding-option > span {

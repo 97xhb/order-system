@@ -58,6 +58,7 @@ interface SystemSettingsResponse {
     themeRadiusCard: number;
     themeRadiusDialog: number;
     themeSurface: 'SOLID' | 'GLASS';
+    purchaseAddressAutoFormat: boolean;
     externalAccessEnabled: boolean;
     allowedHosts: string[];
     adminEntryPath: string | null;
@@ -327,6 +328,7 @@ const form = reactive({
   themeRadiusCard: system.themeRadiusCard,
   themeRadiusDialog: system.themeRadiusDialog,
   themeSurface: system.themeSurface as 'SOLID' | 'GLASS',
+  purchaseAddressAutoFormat: system.purchaseAddressAutoFormat,
   externalAccessEnabled: system.externalAccessEnabled,
   allowedHosts: [] as string[],
   adminEntryPath: '',
@@ -412,6 +414,7 @@ const changed = computed(() => {
     form.themeRadiusCard !== current.themeRadiusCard ||
     form.themeRadiusDialog !== current.themeRadiusDialog ||
     form.themeSurface !== current.themeSurface ||
+    form.purchaseAddressAutoFormat !== current.purchaseAddressAutoFormat ||
     form.externalAccessEnabled !== current.externalAccessEnabled ||
     !sameHosts(form.allowedHosts, current.allowedHosts) ||
     form.adminEntryPath.trim().replace(/^\/+|\/+$/g, '') !== (current.adminEntryPath || '') ||
@@ -639,6 +642,7 @@ const load = async () => {
     form.themeRadiusCard = response.data.settings.themeRadiusCard ?? system.themeRadiusCard;
     form.themeRadiusDialog = response.data.settings.themeRadiusDialog ?? system.themeRadiusDialog;
     form.themeSurface = response.data.settings.themeSurface || system.themeSurface;
+    form.purchaseAddressAutoFormat = response.data.settings.purchaseAddressAutoFormat;
     form.externalAccessEnabled = response.data.settings.externalAccessEnabled;
     form.allowedHosts = [...response.data.settings.allowedHosts];
     form.adminEntryPath = response.data.settings.adminEntryPath || '';
@@ -1026,6 +1030,7 @@ const save = async () => {
       themeRadiusCard: number;
       themeRadiusDialog: number;
       themeSurface: 'SOLID' | 'GLASS';
+      purchaseAddressAutoFormat: boolean;
       externalAccessEnabled: boolean;
       allowedHosts: string[];
       adminEntryPath: string | null;
@@ -1041,6 +1046,7 @@ const save = async () => {
       themeRadiusCard: form.themeRadiusCard,
       themeRadiusDialog: form.themeRadiusDialog,
       themeSurface: form.themeSurface,
+      purchaseAddressAutoFormat: form.purchaseAddressAutoFormat,
       externalAccessEnabled: form.externalAccessEnabled,
       allowedHosts: form.allowedHosts,
       adminEntryPath,
@@ -1432,6 +1438,28 @@ onMounted(async () => {
                   placeholder="例如：浪姐"
                 />
               </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-setting-group">
+          <div class="panel-setting-group-heading">
+            <span class="panel-setting-group-icon is-primary"
+              ><el-icon><Setting /></el-icon
+            ></span>
+            <div>
+              <strong>订单表单</strong>
+              <small>控制下单地址等表单辅助功能，保存后所有下单入口同步生效。</small>
+            </div>
+          </div>
+
+          <div class="panel-setting-row">
+            <div class="panel-setting-copy">
+              <strong>自动整理下单地址</strong>
+              <small>开启后，新建/编辑订单、批量修改和在线报单中的地址失焦时自动转为「收件人-电话-地址」。</small>
+            </div>
+            <div class="panel-setting-control is-switch">
+              <el-switch v-model="form.purchaseAddressAutoFormat" />
             </div>
           </div>
         </section>

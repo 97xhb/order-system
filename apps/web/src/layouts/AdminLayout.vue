@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  Bell,
   DataAnalysis,
   Document,
   Expand,
@@ -54,7 +53,6 @@ const navigationItems = [
   { path: '/admin/submitters', label: '回款登记', icon: Money },
   { path: '/admin/settings', label: '基础设置', icon: Setting },
   { path: '/admin/system-settings', label: '系统设置', icon: Tools },
-  { path: '/admin/notifications', label: '消息通知', icon: Bell },
 ];
 
 const handleMenuSelect = (path: string) => {

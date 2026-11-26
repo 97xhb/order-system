@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  Bell,
   ChatDotRound,
   Connection,
   Delete,
@@ -105,7 +104,15 @@ const channelForm = reactive({
   enabled: true,
 });
 
-const bodyRefs = new Map<string, HTMLTextAreaElement>();
+/** 最近一次聚焦的标题/正文输入框，点击变量时插入到这里。 */
+const activeInput = ref<HTMLInputElement | HTMLTextAreaElement | null>(null);
+
+const rememberInput = (event: FocusEvent) => {
+  const element = event.target;
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    activeInput.value = element;
+  }
+};
 
 const channelTypeLabel = (type: ChannelType) =>
   channelTypeOptions.find((option) => option.value === type)?.label ?? type;
@@ -116,14 +123,6 @@ const channelTypeIcon = (type: ChannelType) => {
   if (type === 'PUSHPLUS') return Connection;
   return Link;
 };
-
-const activeChannelCount = computed(
-  () => channels.value.filter((channel) => channel.enabled).length,
-);
-
-const enabledRuleCount = computed(
-  () => rules.value.filter((rule) => rule.enabled).length,
-);
 
 const currentTypeOption = computed(
   () =>
@@ -292,26 +291,21 @@ const saveRule = async (rule: NotificationRule) => {
   }
 };
 
-const setBodyRef = (event: string, element: unknown) => {
-  if (element instanceof HTMLTextAreaElement) {
-    bodyRefs.set(event, element);
-  }
-};
-
-const bodyRefFactory = (event: string) => (element: unknown) =>
-  setBodyRef(event, element);
-
-/** 点击变量按钮，把 {{变量}} 插入到正文光标处。 */
-const insertVariable = (rule: NotificationRule, key: string) => {
-  const element = bodyRefs.get(rule.event);
+/** 点击变量，把 {{变量}} 插入到光标处；没聚焦过输入框时插到第一条规则正文末尾。 */
+const insertVariable = (key: string) => {
   const token = `{{${key}}}`;
-  if (!element) {
+  const element = activeInput.value;
+  if (!element || !element.isConnected) {
+    const rule = rules.value.find((item) => item.enabled) ?? rules.value[0];
+    if (!rule) return;
     rule.bodyTemplate = `${rule.bodyTemplate}${token}`;
+    ElMessage.info(`已插入到「${rule.eventLabel}」正文末尾`);
     return;
   }
-  const start = element.selectionStart ?? rule.bodyTemplate.length;
+  const start = element.selectionStart ?? element.value.length;
   const end = element.selectionEnd ?? start;
-  rule.bodyTemplate = `${rule.bodyTemplate.slice(0, start)}${token}${rule.bodyTemplate.slice(end)}`;
+  element.setRangeText(token, start, end, 'end');
+  element.dispatchEvent(new Event('input', { bubbles: true }));
   void Promise.resolve().then(() => {
     element.focus();
     const cursor = start + token.length;
@@ -324,32 +318,7 @@ onMounted(loadAll);
 
 <template>
   <div v-loading="loading" class="notification-settings-view">
-    <header class="notification-settings-header">
-      <div class="notification-settings-heading">
-        <span class="notification-settings-icon">
-          <el-icon><Bell /></el-icon>
-        </span>
-        <div>
-          <h1>消息通知</h1>
-          <p>
-            监控下单人的报单与改单动作，站内通知实时提醒，也可推送到钉钉、企业微信、PushPlus
-            等外部渠道；通知内容支持变量自定义。
-          </p>
-        </div>
-      </div>
-      <div class="notification-settings-summary">
-        <span>
-          <strong>{{ enabledRuleCount }}</strong>
-          <small>开启事件</small>
-        </span>
-        <span>
-          <strong>{{ activeChannelCount }}</strong>
-          <small>可用渠道</small>
-        </span>
-      </div>
-    </header>
-
-    <section class="notification-block">
+    <section class="notification-block notification-channels">
       <div class="notification-block-heading">
         <div>
           <h2>推送渠道</h2>
@@ -431,14 +400,12 @@ onMounted(loadAll);
       </div>
     </section>
 
-    <section class="notification-block">
+    <section class="notification-block notification-rules">
       <div class="notification-block-heading">
         <div>
           <h2>事件规则</h2>
           <p>
-            每个事件独立开关与模板；标题和正文里写
-            <code>{{ VARIABLE_HINT }}</code>
-            即可自动替换成真实内容。
+            每个事件独立开关与模板，点击右侧变量即可插入标题或正文。
           </p>
         </div>
       </div>
@@ -451,15 +418,23 @@ onMounted(loadAll);
           :class="{ 'is-disabled': !rule.enabled }"
         >
           <header class="notification-rule-header">
-            <div>
+            <div class="notification-rule-title">
               <h3>{{ rule.eventLabel }}</h3>
-              <p>{{ eventDescriptions[rule.event] }}</p>
+              <span>{{ eventDescriptions[rule.event] }}</span>
             </div>
-            <el-switch
-              v-model="rule.enabled"
-              active-text="启用"
-              inactive-text="停用"
-            />
+            <div class="notification-rule-tools">
+              <el-button
+                size="small"
+                round
+                type="primary"
+                plain
+                :loading="savingRuleEvent === rule.event"
+                @click="saveRule(rule)"
+              >
+                保存
+              </el-button>
+              <el-switch v-model="rule.enabled" size="small" />
+            </div>
           </header>
 
           <div class="notification-rule-body">
@@ -468,48 +443,21 @@ onMounted(loadAll);
                 <el-input
                   v-model="rule.titleTemplate"
                   placeholder="例如：新报单：{{submitter}} 提交了订单 {{orderNo}}"
+                  @focus="rememberInput"
                 />
               </el-form-item>
               <el-form-item label="通知正文">
                 <el-input
-                  :ref="bodyRefFactory(rule.event)"
                   v-model="rule.bodyTemplate"
                   type="textarea"
-                  :rows="5"
+                  :autosize="{ minRows: 5, maxRows: 12 }"
                   placeholder="支持多行内容"
+                  @focus="rememberInput"
                 />
               </el-form-item>
             </el-form>
 
-            <aside class="notification-rule-side">
-              <div class="notification-variable-panel">
-                <strong>可用变量</strong>
-                <span>点击即可插入到正文光标处</span>
-                <div
-                  v-for="group in variableGroups"
-                  :key="group.key"
-                  class="notification-variable-group"
-                >
-                  <small>{{ group.label }}</small>
-                  <div class="notification-variable-tags">
-                    <button
-                      v-for="variable in variables.filter(
-                        (item) => item.group === group.key,
-                      )"
-                      :key="variable.key"
-                      type="button"
-                      class="notification-variable-tag"
-                      :title="variable.description"
-                      @click="insertVariable(rule, variable.key)"
-                    >
-                      {{ variable.label }}
-                      <em>{{ variable.key }}</em>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="notification-rule-channels">
+            <div class="notification-rule-channels">
                 <strong>推送到渠道</strong>
                 <el-checkbox-group v-model="rule.channelIds">
                   <el-checkbox
@@ -521,24 +469,43 @@ onMounted(loadAll);
                     {{ channel.name }}
                   </el-checkbox>
                 </el-checkbox-group>
-                <small v-if="!channels.length">
+              <span v-if="!channels.length" class="notification-channel-none">
                   还没有渠道，消息只会进入站内通知中心。
-                </small>
+              </span>
               </div>
-
-              <el-button
-                round
-                type="primary"
-                :loading="savingRuleEvent === rule.event"
-                @click="saveRule(rule)"
-              >
-                保存规则
-              </el-button>
-            </aside>
           </div>
         </article>
       </div>
     </section>
+
+    <aside class="notification-variable-panel">
+      <div class="notification-variable-head">
+        <strong>可用变量</strong>
+        <span>点击插入到正在编辑的标题或正文</span>
+      </div>
+      <div
+        v-for="group in variableGroups"
+        :key="group.key"
+        class="notification-variable-group"
+      >
+        <small>{{ group.label }}</small>
+        <div class="notification-variable-tags">
+          <button
+            v-for="variable in variables.filter((item) => item.group === group.key)"
+            :key="variable.key"
+            type="button"
+            class="notification-variable-tag"
+            :title="variable.description"
+            @click="insertVariable(variable.key)"
+          >
+            {{ variable.label }}
+          </button>
+        </div>
+      </div>
+      <p class="notification-variable-foot">
+        写法为 <code>{{ VARIABLE_HINT }}</code>，发送时自动替换成真实内容。
+      </p>
+    </aside>
 
     <el-dialog
       v-model="dialogVisible"
@@ -599,88 +566,15 @@ onMounted(loadAll);
 
 <style scoped>
 .notification-settings-view {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 18px 20px 32px;
-}
-
-.notification-settings-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  flex-wrap: wrap;
-  padding: 18px 20px;
-  border-radius: var(--app-radius-card, 12px);
-  border: 1px solid var(--app-border);
-  background:
-    linear-gradient(
-      120deg,
-      color-mix(in srgb, var(--app-primary) 10%, var(--app-surface-card)),
-      var(--app-surface-card) 62%
-    ),
-    var(--app-surface-card);
-}
-
-.notification-settings-heading {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  min-width: 0;
-}
-
-.notification-settings-icon {
-  width: 42px;
-  height: 42px;
-  flex: none;
-  border-radius: 12px;
   display: grid;
-  place-items: center;
-  color: #ffffff;
-  background: var(--app-primary);
-  box-shadow: 0 12px 24px -14px
-    color-mix(in srgb, var(--app-primary) 75%, transparent);
+  grid-template-columns: minmax(0, 1fr) 232px;
+  align-items: start;
+  gap: 16px;
+  padding: 0;
 }
 
-.notification-settings-heading h1 {
-  margin: 0 0 6px;
-  font-size: 19px;
-  color: var(--app-text-strong);
-}
-
-.notification-settings-heading p {
-  margin: 0;
-  max-width: 720px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--app-muted);
-}
-
-.notification-settings-summary {
-  display: flex;
-  gap: 10px;
-}
-
-.notification-settings-summary span {
-  min-width: 92px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--app-border);
-  background: var(--app-surface-card);
-  text-align: center;
-}
-
-.notification-settings-summary strong {
-  display: block;
-  font-size: 20px;
-  color: var(--app-primary);
-}
-
-.notification-settings-summary small {
-  display: block;
-  font-size: 11px;
-  color: var(--app-muted);
+.notification-channels {
+  grid-column: 1 / -1;
 }
 
 .notification-block {
@@ -820,9 +714,28 @@ onMounted(loadAll);
 }
 
 .notification-rule-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 1800px) {
+  .notification-rule-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1500px) {
+  .notification-rule-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .notification-rule-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .notification-rule-card {
@@ -833,74 +746,111 @@ onMounted(loadAll);
 }
 
 .notification-rule-card.is-disabled .notification-rule-body {
-  opacity: 0.6;
+  opacity: 0.55;
 }
 
 .notification-rule-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 12px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--app-border);
-  background: color-mix(in srgb, var(--app-primary) 5%, var(--app-surface-card));
+  background: transparent;
 }
 
 .notification-rule-header h3 {
-  margin: 0 0 3px;
-  font-size: 14.5px;
+  margin: 0;
+  font-size: 14px;
   color: var(--app-text-strong);
 }
 
-.notification-rule-header p {
-  margin: 0;
+.notification-rule-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.notification-rule-title span {
+  font-size: 12px;
+  color: var(--app-muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.notification-rule-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.notification-rule-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-rule-body :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.notification-rule-body :deep(.el-form-item__label) {
+  padding-bottom: 3px;
   font-size: 12px;
   color: var(--app-muted);
 }
 
-.notification-rule-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
-  gap: 16px;
-  padding: 16px;
-}
-
-.notification-rule-form :deep(.el-form-item) {
-  margin-bottom: 14px;
-}
-
-.notification-rule-form :deep(.el-form-item__label) {
-  padding-bottom: 4px;
-  font-size: 12.5px;
-  color: var(--app-muted);
-}
-
-.notification-rule-side {
+.notification-rule-channels {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 12px;
-  border: 1px solid var(--app-border);
-  background: color-mix(in srgb, var(--app-surface-card) 70%, transparent);
+  align-items: center;
+  gap: 10px;
 }
 
-.notification-variable-panel strong,
-.notification-rule-channels strong {
-  display: block;
-  font-size: 13px;
+.notification-rule-channels > strong {
+  flex: none;
+  font-weight: normal;
+  font-size: 12px;
   color: var(--app-text-strong);
 }
 
-.notification-variable-panel > span {
+.notification-channel-none {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+.notification-variable-panel {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 14px;
+  border-radius: var(--app-radius-card, 12px);
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-card);
+}
+
+.notification-variable-head strong {
   display: block;
-  margin: 2px 0 10px;
+  font-size: 13.5px;
+  color: var(--app-text-strong);
+}
+
+.notification-variable-head span {
+  display: block;
+  margin-top: 3px;
   font-size: 11.5px;
   color: var(--app-muted);
 }
 
 .notification-variable-group {
-  margin-bottom: 10px;
 }
 
 .notification-variable-group > small {
@@ -911,54 +861,57 @@ onMounted(loadAll);
 }
 
 .notification-variable-tags {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
 .notification-variable-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--app-primary) 26%, var(--app-border));
-  background: color-mix(in srgb, var(--app-primary) 7%, transparent);
+  height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid var(--app-border);
+  background: transparent;
   color: var(--app-primary);
   font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition:
     background 0.16s ease,
-    transform 0.16s ease;
+    border-color 0.16s ease;
 }
 
 .notification-variable-tag:hover {
-  background: color-mix(in srgb, var(--app-primary) 16%, transparent);
-  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--app-primary) 45%, var(--app-border));
+  background: color-mix(in srgb, var(--app-primary) 10%, transparent);
 }
 
-.notification-variable-tag em {
-  font-style: normal;
-  font-size: 10.5px;
-  opacity: 0.66;
+.notification-variable-foot {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--app-muted);
+}
+
+.notification-variable-foot code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--app-primary) 10%, transparent);
+  color: var(--app-primary);
 }
 
 .notification-rule-channels {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 
 .notification-rule-channels :deep(.el-checkbox-group) {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.notification-rule-channels small {
-  font-size: 11.5px;
-  color: var(--app-muted);
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
 .notification-form-hint {
@@ -968,7 +921,26 @@ onMounted(loadAll);
   color: var(--app-muted);
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1200px) {
+  .notification-settings-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notification-variable-panel {
+    position: static;
+    order: 1;
+    max-height: none;
+    grid-column: 1 / -1;
+  }
+
+  .notification-channels {
+    order: 0;
+  }
+
+  .notification-rules {
+    order: 2;
+  }
+
   .notification-rule-body {
     grid-template-columns: minmax(0, 1fr);
   }

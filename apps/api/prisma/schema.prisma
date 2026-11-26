@@ -204,6 +204,7 @@ model SystemSetting {
   themeRadiusCard       Int            @default(10) @map("theme_radius_card") @db.SmallInt
   themeRadiusDialog     Int            @default(12) @map("theme_radius_dialog") @db.SmallInt
   themeSurface          ThemeSurface   @default(GLASS) @map("theme_surface")
+  purchaseAddressAutoFormat Boolean @default(false) @map("purchase_address_auto_format")
   externalAccessEnabled Boolean        @default(true) @map("external_access_enabled")
   allowedHosts          String[]       @default(["localhost"]) @map("allowed_hosts")
   adminEntryPath        String?        @map("admin_entry_path") @db.VarChar(12)

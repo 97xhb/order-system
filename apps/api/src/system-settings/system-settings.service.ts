@@ -266,6 +266,7 @@ export class SystemSettingsService {
         adminEntryPath: null,
         rootAccessMode: RootAccessMode.NOT_FOUND,
         rootRedirectUrl: null,
+        purchaseAddressAutoFormat: false,
       },
       update: {},
     });
@@ -346,6 +347,7 @@ export class SystemSettingsService {
       themeRadiusCard: decision.settings.themeRadiusCard,
       themeRadiusDialog: decision.settings.themeRadiusDialog,
       themeSurface: decision.settings.themeSurface,
+      purchaseAddressAutoFormat: decision.settings.purchaseAddressAutoFormat,
       externalAccessEnabled: decision.settings.externalAccessEnabled,
       accessAllowed: decision.allowed,
       publicAccessAllowed: decision.publicAllowed,
@@ -714,6 +716,7 @@ export class SystemSettingsService {
         themeRadiusCard: settings.themeRadiusCard,
         themeRadiusDialog: settings.themeRadiusDialog,
         themeSurface: settings.themeSurface,
+        purchaseAddressAutoFormat: settings.purchaseAddressAutoFormat,
         externalAccessEnabled: settings.externalAccessEnabled,
         allowedHosts: settings.allowedHosts,
         adminEntryPath: settings.adminEntryPath,
@@ -975,6 +978,8 @@ export class SystemSettingsService {
     const themeRadiusCard = dto.themeRadiusCard ?? before.themeRadiusCard;
     const themeRadiusDialog = dto.themeRadiusDialog ?? before.themeRadiusDialog;
     const themeSurface = dto.themeSurface ?? before.themeSurface;
+    const purchaseAddressAutoFormat =
+      dto.purchaseAddressAutoFormat ?? before.purchaseAddressAutoFormat;
     const updated = await this.prisma.$transaction(async (transaction) => {
       const setting = await transaction.systemSetting.upsert({
         where: { id: SETTINGS_ID },
@@ -993,6 +998,7 @@ export class SystemSettingsService {
           themeRadiusCard,
           themeRadiusDialog,
           themeSurface,
+          purchaseAddressAutoFormat,
         },
         update: {
           systemName,
@@ -1008,6 +1014,7 @@ export class SystemSettingsService {
           themeRadiusCard,
           themeRadiusDialog,
           themeSurface,
+          purchaseAddressAutoFormat,
         },
       });
 
@@ -1032,6 +1039,7 @@ export class SystemSettingsService {
             themeRadiusCard: before.themeRadiusCard,
             themeRadiusDialog: before.themeRadiusDialog,
             themeSurface: before.themeSurface,
+            purchaseAddressAutoFormat: before.purchaseAddressAutoFormat,
           } satisfies Prisma.InputJsonObject,
           afterData: {
             systemName: setting.systemName,
@@ -1047,6 +1055,7 @@ export class SystemSettingsService {
             themeRadiusCard: setting.themeRadiusCard,
             themeRadiusDialog: setting.themeRadiusDialog,
             themeSurface: setting.themeSurface,
+            purchaseAddressAutoFormat: setting.purchaseAddressAutoFormat,
           } satisfies Prisma.InputJsonObject,
           ipAddress: metadata.ipAddress,
           userAgent: metadata.userAgent,
@@ -1067,6 +1076,7 @@ export class SystemSettingsService {
       themeRadiusCard: updated.themeRadiusCard,
       themeRadiusDialog: updated.themeRadiusDialog,
       themeSurface: updated.themeSurface,
+      purchaseAddressAutoFormat: updated.purchaseAddressAutoFormat,
       externalAccessEnabled: updated.externalAccessEnabled,
       allowedHosts: updated.allowedHosts,
       adminEntryPath: updated.adminEntryPath,

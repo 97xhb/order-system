@@ -28,6 +28,10 @@ export class UpdateSystemSettingsDto {
   @IsBoolean()
   externalAccessEnabled!: boolean;
 
+  @IsOptional()
+  @IsBoolean()
+  purchaseAddressAutoFormat?: boolean;
+
   @IsArray()
   @ArrayMaxSize(50)
   @IsString({ each: true })

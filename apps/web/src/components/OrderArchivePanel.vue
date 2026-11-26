@@ -151,6 +151,9 @@ onMounted(loadGroups);
         <div class="archive-title">
           <strong>{{ group.name }}</strong>
           <span>{{ group.summary.orderCount }} 笔订单</span>
+          <span v-if="group.description" class="archive-description">
+            {{ group.description }}
+          </span>
         </div>
         <div class="archive-metrics">
           <span>
@@ -287,6 +290,14 @@ onMounted(loadGroups);
 .archive-title span {
   color: var(--app-muted);
   font-size: var(--app-text-xs);
+}
+
+.archive-title .archive-description {
+  max-width: min(420px, 38vw);
+  color: var(--app-text-subtle);
+  font-size: var(--app-text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .archive-metrics {

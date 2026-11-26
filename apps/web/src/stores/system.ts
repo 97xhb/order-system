@@ -11,6 +11,7 @@ export interface PublicSystemSettings {
   themeRadiusCard: number;
   themeRadiusDialog: number;
   themeSurface: 'SOLID' | 'GLASS';
+  purchaseAddressAutoFormat: boolean;
   externalAccessEnabled: boolean;
   accessAllowed: boolean;
   publicAccessAllowed: boolean;
@@ -138,6 +139,7 @@ export const useSystemStore = defineStore('system', () => {
   const themeRadiusCard = ref(DEFAULT_RADIUS.card);
   const themeRadiusDialog = ref(DEFAULT_RADIUS.dialog);
   const themeSurface = ref<'SOLID' | 'GLASS'>(DEFAULT_THEME.surface);
+  const purchaseAddressAutoFormat = ref(false);
   const externalAccessEnabled = ref(true);
   const accessAllowed = ref(true);
   const publicAccessAllowed = ref(true);
@@ -163,6 +165,9 @@ export const useSystemStore = defineStore('system', () => {
     themeRadiusDialog.value = clampRadius(settings.themeRadiusDialog, themeRadiusDialog.value);
     if (settings.themeSurface === 'SOLID' || settings.themeSurface === 'GLASS') {
       themeSurface.value = settings.themeSurface;
+    }
+    if (typeof settings.purchaseAddressAutoFormat === 'boolean') {
+      purchaseAddressAutoFormat.value = settings.purchaseAddressAutoFormat;
     }
     applyThemeVariables(
       themePrimary.value,
@@ -231,6 +236,7 @@ export const useSystemStore = defineStore('system', () => {
     themeRadiusCard,
     themeRadiusDialog,
     themeSurface,
+    purchaseAddressAutoFormat,
     externalAccessEnabled,
     accessAllowed,
     publicAccessAllowed,

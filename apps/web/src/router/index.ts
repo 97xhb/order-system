@@ -92,6 +92,11 @@ const router = createRouter({
               meta: { title: '订单查询配置' },
             },
             {
+              path: 'notifications',
+              component: () => import('../views/NotificationSettingsView.vue'),
+              meta: { title: '消息通知配置' },
+            },
+            {
               path: 'settlements',
               redirect: '/admin/submitters',
             },
@@ -104,8 +109,7 @@ const router = createRouter({
         },
         {
           path: 'notifications',
-          component: () => import('../views/NotificationSettingsView.vue'),
-          meta: { title: '消息通知' },
+          redirect: '/admin/settings/notifications',
         },
         {
           path: 'api-directory',

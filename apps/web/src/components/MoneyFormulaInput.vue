@@ -63,20 +63,13 @@ const displayValue = (value: number | null | undefined) =>
 const clampValue = (value: number) => Math.min(Math.max(value, 0), props.max);
 
 watch(
-  () => props.modelValue,
-  (value) => {
+  [() => props.modelValue, () => props.formula],
+  ([value, formula]) => {
     if (focused.value) return;
     calculated.value = value ?? null;
-    text.value = props.formula?.trim() || displayValue(value);
+    text.value = formula?.trim() || displayValue(value);
   },
   { immediate: true },
-);
-watch(
-  () => props.formula,
-  (formula) => {
-    if (focused.value) return;
-    text.value = formula?.trim() || displayValue(props.modelValue);
-  },
 );
 watch(variablesSnapshot, () => {
   if (focused.value) return;

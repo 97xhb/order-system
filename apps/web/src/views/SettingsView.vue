@@ -9,6 +9,7 @@ const activeSection = computed(() => {
   if (route.path.endsWith('/affiliate-platforms')) return 'affiliate-platforms';
   if (route.path.endsWith('/profit-rules')) return 'profit-rules';
   if (route.path.endsWith('/order-query')) return 'order-query';
+  if (route.path.endsWith('/notifications')) return 'notifications';
   return 'catalog';
 });
 
@@ -23,7 +24,7 @@ const changeSection = (value: string | number) => {
       <div>
         <span class="page-kicker">SYSTEM SETTINGS</span>
         <h1>基础设置</h1>
-        <p>集中维护返利接口参数、下单平台、品类、利润规则以及订单查询权限。</p>
+        <p>集中维护返利接口参数、下单平台、品类、利润规则、订单查询权限和消息通知。</p>
       </div>
     </div>
 
@@ -33,6 +34,7 @@ const changeSection = (value: string | number) => {
         <el-tab-pane label="平台与品类配置" name="catalog" />
         <el-tab-pane label="利润规则配置" name="profit-rules" />
         <el-tab-pane label="订单查询配置" name="order-query" />
+        <el-tab-pane label="消息通知配置" name="notifications" />
       </el-tabs>
     </section>
 
@@ -61,7 +63,7 @@ const changeSection = (value: string | number) => {
 .settings-navigation :deep(.el-tabs__nav) {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 
