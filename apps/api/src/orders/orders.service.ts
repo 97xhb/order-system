@@ -86,6 +86,119 @@ export class OrdersService {
     return normalized === '管理员完整编辑订单' ? null : normalized;
   }
 
+  private changeFieldLabel(key: string) {
+    const labels: Record<string, string> = {
+      source: '来源',
+      serialNo: '序号',
+      productName: '商品',
+      orderedAt: '下单日期',
+      platformOrderNo: '平台订单号',
+      inboundTrackingNo: '揽收单号',
+      receiverName: '收货人',
+      purchaseAddress: '下单地址',
+      notes: '备注',
+      fundingType: '付款方式',
+      fundingTypeOther: '其他付款说明',
+      dispatchStatus: '平台发货',
+      shipmentStatus: '寄件状态',
+      shipmentTrackingNo: '寄件单号',
+      orderAmount: '订单金额',
+      saleAmount: '销售金额',
+      customerReceivedAmount: '客户已回款',
+      submitterSettlementAmount: '结算金额',
+      submitterPaidAmount: '下单人已回款',
+      receivableStatus: '收货佬回款',
+      submitterSettlementStatus: '下单人结算',
+      settledProfit: '结算利润',
+      expectedProfit: '预计利润',
+      profitAdjustment: '利润调整',
+      profitAdjustmentReason: '调整说明',
+      reviewStatus: '审核状态',
+      textColor: '标注颜色',
+    };
+    return labels[key] ?? null;
+  }
+
+  private changeValueText(key: string, value: unknown) {
+    if (value === null || value === undefined || value === '') return '空';
+    const text = String(value);
+    const statusLabels: Record<string, string> = {
+      UNPAID: '未回款',
+      PARTIAL: '部分回款',
+      PAID: '已回款',
+      EXCEPTION: '异常',
+      NOT_SHIPPED: '未寄出',
+      SHIPPED: '已寄出',
+      DELIVERED: '已送达',
+      CANCELLED: '已取消',
+      DRAFT: '草稿',
+      PENDING: '待确认',
+      APPROVED: '已确认',
+      REJECTED: '已驳回',
+      SELF_PAID: '自己付',
+      ADMIN: '后台',
+      PUBLIC_FORM: '在线报单',
+    };
+    if (statusLabels[text]) return statusLabels[text];
+    if (/^\d+(\.\d+)?$/.test(text)) return `¥${text}`;
+    return text;
+  }
+
+  private changeActionLabel(action: string) {
+    const labels: Record<string, string> = {
+      ORDER_CREATED: '创建订单',
+      ORDER_UPDATED: '编辑订单',
+      ORDER_PROGRESS_UPDATED: '更新进度',
+      ORDER_APPROVED: '审核通过',
+      ORDER_REJECTED: '审核驳回',
+      ORDER_REVERTED_TO_PENDING: '退回待确认',
+      ORDER_TEXT_COLOR_UPDATED: '调整标注',
+      ORDER_DELETED: '删除订单',
+      ORDER_SUBMITTED: '下单人报单',
+      ORDER_DELETED_BY_SUBMITTER: '下单人删除',
+    };
+    return labels[action] ?? action;
+  }
+
+  private changeHistoryFromLogs(
+    logs: Array<{
+      action: string;
+      beforeData: Prisma.JsonValue | null;
+      afterData: Prisma.JsonValue | null;
+      createdAt: Date;
+    }>,
+  ) {
+    return logs.map((log) => {
+      const before =
+        log.beforeData && typeof log.beforeData === 'object' && !Array.isArray(log.beforeData)
+          ? (log.beforeData as Prisma.JsonObject)
+          : {};
+      const after =
+        log.afterData && typeof log.afterData === 'object' && !Array.isArray(log.afterData)
+          ? (log.afterData as Prisma.JsonObject)
+          : {};
+      const changes: Array<{ field: string; from: string; to: string }> = [];
+      for (const key of Object.keys(after)) {
+        const label = this.changeFieldLabel(key);
+        if (!label) continue;
+        const beforeValue = key in before ? before[key] : undefined;
+        const afterValue = after[key];
+        if (JSON.stringify(beforeValue) === JSON.stringify(afterValue)) continue;
+        changes.push({
+          field: label,
+          from: this.changeValueText(key, beforeValue),
+          to: this.changeValueText(key, afterValue),
+        });
+      }
+      return {
+        time: log.createdAt.toISOString(),
+        action: this.changeActionLabel(log.action),
+        reason: this.auditReason(log.afterData),
+        changes,
+      };
+    });
+  }
+
   private date(value: string) {
     const parsed = new Date(`${value.slice(0, 10)}T00:00:00+08:00`);
     if (Number.isNaN(parsed.getTime())) {
@@ -1417,10 +1530,56 @@ export class OrdersService {
       editReasonHistory.set(log.entityId, history);
     }
 
+    const changeLogs = items.length
+      ? await this.prisma.auditLog.findMany({
+          where: {
+            entityType: 'Order',
+            entityId: { in: items.map((order) => order.id) },
+            action: {
+              in: [
+                'ORDER_CREATED',
+                'ORDER_UPDATED',
+                'ORDER_PROGRESS_UPDATED',
+                'ORDER_APPROVED',
+                'ORDER_REJECTED',
+                'ORDER_REVERTED_TO_PENDING',
+                'ORDER_TEXT_COLOR_UPDATED',
+                'ORDER_DELETED',
+                'ORDER_SUBMITTED',
+                'ORDER_DELETED_BY_SUBMITTER',
+              ],
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            entityId: true,
+            action: true,
+            beforeData: true,
+            afterData: true,
+            createdAt: true,
+          },
+        })
+      : [];
+    const changeHistoryMap = new Map<
+      string,
+      Array<{
+        time: string;
+        action: string;
+        reason: string | null;
+        changes: Array<{ field: string; from: string; to: string }>;
+      }>
+    >();
+    for (const log of changeLogs) {
+      const history = changeHistoryMap.get(log.entityId) ?? [];
+      history.push(...this.changeHistoryFromLogs([log]));
+      changeHistoryMap.set(log.entityId, history);
+    }
+
     return {
       items: items.map((order) => ({
         ...order,
         editReasonHistory: editReasonHistory.get(order.id) ?? [],
+        changeHistory: changeHistoryMap.get(order.id) ?? [],
         customerRemainingAmount: Prisma.Decimal.max(
           0,
           order.saleAmount.minus(order.customerReceivedAmount),

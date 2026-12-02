@@ -61,11 +61,18 @@ const props = withDefaults(
     embedded?: boolean;
     mode?: 'create' | 'edit';
     order?: EditableOrder | null;
+    changeHistory?: Array<{
+      time: string;
+      action: string;
+      reason: string | null;
+      changes: Array<{ field: string; from: string; to: string }>;
+    }>;
   }>(),
   {
     embedded: false,
     mode: 'create',
     order: null,
+    changeHistory: () => [],
   },
 );
 const emit = defineEmits<{
@@ -139,6 +146,12 @@ const loadingOptions = ref(false);
 const saving = ref(false);
 const deleting = ref(false);
 const clearingEditReasons = ref(false);
+
+const formatChangeTime = (value: string) => {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString('zh-CN', { hour12: false });
+};
 const platforms = ref<PlatformOption[]>([]);
 const categories = ref<CategoryOption[]>([]);
 
@@ -1123,6 +1136,30 @@ onMounted(async () => {
             placeholder="可选，例如：补录寄件单号并核对回款状态"
           />
         </el-form-item>
+        <div v-if="isEditMode && changeHistory.length" class="change-history">
+          <strong>修改记录（{{ changeHistory.length }}）</strong>
+          <div class="change-history-list">
+            <article
+              v-for="entry in changeHistory"
+              :key="entry.time"
+              class="change-history-entry"
+            >
+              <header>
+                <span class="change-history-action">{{ entry.action }}</span>
+                <time>{{ formatChangeTime(entry.time) }}</time>
+              </header>
+              <p v-if="entry.reason" class="change-history-reason">
+                说明：{{ entry.reason }}
+              </p>
+              <ul v-if="entry.changes.length" class="change-history-changes">
+                <li v-for="change in entry.changes" :key="`${entry.time}-${change.field}`">
+                  {{ change.field }}：{{ change.from }} → {{ change.to }}
+                </li>
+              </ul>
+              <p v-else class="change-history-reason">无字段变化</p>
+            </article>
+          </div>
+        </div>
       </section>
     </el-form>
 
@@ -1504,6 +1541,62 @@ onMounted(async () => {
 .edit-reason-label :deep(.el-button) {
   height: auto;
   padding: 0;
+}
+.change-history {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--app-primary) 4%, transparent);
+}
+.change-history > strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  color: var(--app-text-strong);
+}
+.change-history-list {
+  display: flex;
+  max-height: 240px;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+.change-history-entry {
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface-card);
+}
+.change-history-entry header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.change-history-action {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--app-text-strong);
+}
+.change-history-entry time {
+  font-size: 11.5px;
+  color: var(--app-muted);
+}
+.change-history-reason {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--app-muted);
+}
+.change-history-changes {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.change-history-changes li {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--app-text-strong);
 }
 .scan-rebate-editor {
   display: grid;

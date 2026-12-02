@@ -89,6 +89,13 @@ interface EditReasonEntry {
   createdAt: string;
 }
 
+interface OrderChangeEntry {
+  time: string;
+  action: string;
+  reason: string | null;
+  changes: Array<{ field: string; from: string; to: string }>;
+}
+
 interface OrderApiRow {
   id: string;
   serialNo: number;
@@ -127,6 +134,7 @@ interface OrderApiRow {
   rebateScanned: boolean | null;
   notes: string | null;
   editReasonHistory: EditReasonEntry[];
+  changeHistory: OrderChangeEntry[];
   customValues: OrderCustomFieldValue[];
   submitterOrderCount?: number;
 }
@@ -3747,6 +3755,7 @@ onBeforeUnmount(() => {
         embedded
         mode="edit"
         :order="activeEditOrder"
+        :change-history="activeEditOrder.changeHistory"
         @saved="handleOrderUpdated"
         @deleted="handleOrderDeleted"
         @history-cleared="handleEditReasonsCleared"
