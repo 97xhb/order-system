@@ -223,7 +223,10 @@ const options = reactive<NonNullable<OrdersResponse['options']>>({
   fundingMethods: [],
 });
 const tableColumnOptions = computed<TableColumnOption[]>(() => [
-  ...options.orderTableFields.map((field) => ({
+  ...options.orderTableFields
+    // 品类并入商品列、收货佬并入寄件运单号列，不再作为独立列展示
+    .filter((field) => field.key !== 'category' && field.key !== 'receiverName')
+    .map((field) => ({
     key: field.key,
     label: field.label,
     width:
@@ -254,12 +257,25 @@ const multilineColumnKeys = new Set([
   'platformOrderNo',
   'inboundTrackingNo',
   'purchaseAddress',
-  'receiverName',
   'shipmentTrackingNo',
   'fundingType',
   'notes',
   'editReasonHistory',
 ]);
+
+const categoryPillStyle = (name: string) => {
+  // 品类按名称排序后用黄金角逐个分配色相，保证每个品类颜色唯一且稳定协调
+  const names = options.categories
+    .map((item) => item.name)
+    .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+  const index = names.indexOf(name);
+  const hue = (index < 0 ? 0 : index) * 137.508;
+  return {
+    backgroundColor: `hsl(${hue} 70% 90%)`,
+    color: `hsl(${hue} 60% 28%)`,
+    borderColor: `hsl(${hue} 60% 72%)`,
+  };
+};
 const defaultVisibleColumnKeys = computed(() =>
   tableColumnOptions.value.filter((item) => item.defaultVisible !== false).map((item) => item.key),
 );
@@ -2950,11 +2966,17 @@ onBeforeUnmount(() => {
                   </small>
                 </div>
               </template>
-              <template v-else-if="column.key === 'category'">
-                {{ row.category?.name || '-' }}
-              </template>
               <template v-else-if="column.key === 'product'">
-                <MultilineText :text="row.productNameSnapshot" />
+                <div class="product-category-cell">
+                  <MultilineText :text="row.productNameSnapshot" />
+                  <span
+                    v-if="row.category?.name"
+                    class="category-pill"
+                    :style="categoryPillStyle(row.category.name)"
+                  >
+                    {{ row.category.name }}
+                  </span>
+                </div>
               </template>
               <template v-else-if="column.key === 'platformOrderNo'">
                 <MultilineText :text="row.platformOrderNo" />
@@ -2983,12 +3005,12 @@ onBeforeUnmount(() => {
               <template v-else-if="column.key === 'purchaseAddress'">
                 <MultilineText :text="row.purchaseAddress" />
               </template>
-              <template v-else-if="column.key === 'receiverName'">
-                <MultilineText :text="row.receiverName" />
-              </template>
               <template v-else-if="column.key === 'shipmentTrackingNo'">
-                <div class="tracking-cell">
+                <div class="tracking-cell is-shipment">
                   <TrackingText :value="row.shipmentLink?.shipment.trackingNo" />
+                  <span v-if="row.receiverName" class="receiver-pill">
+                    {{ row.receiverName }}
+                  </span>
                   <el-button
                     v-if="row.shipmentLink?.shipment.trackingNo"
                     class="tracking-query-button"
@@ -3877,6 +3899,61 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   min-width: 0;
   gap: 3px;
+}
+
+.product-category-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.product-category-cell :deep(.multiline-text) {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.receiver-pill {
+  display: inline-flex;
+  flex: none;
+  max-width: 130px;
+  height: 18px;
+  align-items: center;
+  align-self: center;
+  padding: 0 7px;
+  overflow: hidden;
+  margin-left: 2px;
+  border: 1px solid hsl(215 70% 68%);
+  border-radius: 999px;
+  background: hsl(215 85% 91%);
+  color: hsl(215 70% 28%);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.category-pill {
+  display: inline-flex;
+  max-width: 100%;
+  height: 18px;
+  align-items: center;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tracking-cell.is-shipment :deep(.tracking-text-lines) {
+  flex: 0 1 auto;
+  width: auto;
 }
 
 .submitter-volume-cell {
