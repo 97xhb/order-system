@@ -224,15 +224,15 @@ const options = reactive<NonNullable<OrdersResponse['options']>>({
 });
 const tableColumnOptions = computed<TableColumnOption[]>(() => [
   ...options.orderTableFields
-    // 品类并入商品列、收货佬并入寄件运单号列，不再作为独立列展示
-    .filter((field) => field.key !== 'category' && field.key !== 'receiverName')
     .map((field) => ({
     key: field.key,
     label: field.label,
     width:
       field.key === 'platformOrderNo'
         ? 170
-        : field.key === 'dispatchStatus' || field.key === 'receiverName'
+          : field.key === 'platform'
+            ? ('auto' as const)
+            : field.key === 'dispatchStatus' || field.key === 'receiverName'
           ? ('auto' as const)
           : field.width,
     minWidth:
@@ -252,6 +252,7 @@ const tableColumnOptions = computed<TableColumnOption[]>(() => [
     defaultVisible: field.showInTable,
   })),
 ]);
+const mergedColumnKeys = new Set(['category', 'receiverName']);
 const multilineColumnKeys = new Set([
   'product',
   'platformOrderNo',
@@ -276,6 +277,42 @@ const categoryPillStyle = (name: string) => {
     borderColor: `hsl(${hue} 60% 72%)`,
   };
 };
+
+const platformBrandColor = (name: string) => {
+  const brandColors: Array<[string, string]> = [
+    ['抖音', '#161823'],
+    ['快手', '#ff5000'],
+    ['京东', '#e1251b'],
+    ['淘宝', '#ff5000'],
+    ['天猫', '#ff0036'],
+    ['拼多多', '#e02e24'],
+    ['唯品会', '#e4007f'],
+    ['小红书', '#ff244a'],
+    ['苏宁', '#f59a23'],
+    ['哔哩', '#fb7299'],
+    ['B站', '#fb7299'],
+    ['微信', '#07c160'],
+    ['支付宝', '#1677ff'],
+    ['美团', '#d99e00'],
+    ['1688', '#ff6a00'],
+    ['闲鱼', '#d8b300'],
+    ['咸鱼', '#d8b300'],
+  ];
+  for (const [keyword, color] of brandColors) {
+    if (name.includes(keyword)) return color;
+  }
+  return 'hsl(215 30% 45%)';
+};
+
+const platformAvatarStyle = (name: string) => {
+  const color = platformBrandColor(name);
+  return {
+    backgroundColor: `color-mix(in srgb, ${color} 14%, white)`,
+    color: `color-mix(in srgb, ${color} 78%, black)`,
+    borderColor: `color-mix(in srgb, ${color} 32%, white)`,
+  };
+};
+
 const defaultVisibleColumnKeys = computed(() =>
   tableColumnOptions.value.filter((item) => item.defaultVisible !== false).map((item) => item.key),
 );
@@ -1027,7 +1064,10 @@ const orderedTableColumnOptions = computed(() =>
     .filter((item): item is TableColumnOption => Boolean(item)),
 );
 const visibleTableColumns = computed(() =>
-  orderedTableColumnOptions.value.filter((item) => visibleColumnSet.value.has(item.key)),
+  orderedTableColumnOptions.value.filter(
+    (item) =>
+      visibleColumnSet.value.has(item.key) && !mergedColumnKeys.has(item.key),
+  ),
 );
 const copyColumnSet = computed(() => new Set(copyColumnKeys.value));
 const selectedCopyColumns = computed(() =>
@@ -2957,7 +2997,19 @@ onBeforeUnmount(() => {
                 </div>
               </template>
               <template v-else-if="column.key === 'orderedAt'">{{ date(row.orderedAt) }}</template>
-              <template v-else-if="column.key === 'platform'">{{ row.platform.name }}</template>
+              <template v-else-if="column.key === 'platform'">
+                <span
+                  class="platform-dot-cell"
+                  :title="row.platform.name"
+                >
+                  <span
+                    class="platform-initial"
+                    :style="platformAvatarStyle(row.platform.name)"
+                  >
+                    {{ row.platform.name.slice(0, 1) }}
+                  </span>
+                </span>
+              </template>
               <template v-else-if="column.key === 'submitter'">
                 <div class="submitter-volume-cell">
                   <span>{{ row.submitter.name }}</span>
@@ -2970,7 +3022,7 @@ onBeforeUnmount(() => {
                 <div class="product-category-cell">
                   <MultilineText :text="row.productNameSnapshot" />
                   <span
-                    v-if="row.category?.name"
+                    v-if="row.category?.name && isColumnVisible('category')"
                     class="category-pill"
                     :style="categoryPillStyle(row.category.name)"
                   >
@@ -3008,7 +3060,10 @@ onBeforeUnmount(() => {
               <template v-else-if="column.key === 'shipmentTrackingNo'">
                 <div class="tracking-cell is-shipment">
                   <TrackingText :value="row.shipmentLink?.shipment.trackingNo" />
-                  <span v-if="row.receiverName" class="receiver-pill">
+                  <span
+                    v-if="row.receiverName && isColumnVisible('receiverName')"
+                    class="receiver-pill"
+                  >
                     {{ row.receiverName }}
                   </span>
                   <el-button
@@ -3947,6 +4002,35 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.platform-dot-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--app-text-strong);
+}
+
+.platform-initial {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 1px solid;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.platform-dot-cell > span {
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
