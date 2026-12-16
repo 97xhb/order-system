@@ -127,7 +127,7 @@ export const ORDER_TABLE_FIELD_DEFINITIONS: readonly OrderTableFieldDefinition[]
       payoutKey: 'shipmentTrackingNo',
       label: '寄件运单号',
       description: '寄给下单人的寄件运单号',
-      width: 220,
+      width: 200,
       publicAllowed: true,
       publicDefaultVisible: true,
     },

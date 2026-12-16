@@ -231,7 +231,7 @@ const tableColumnOptions = computed<TableColumnOption[]>(() => [
       field.key === 'platformOrderNo'
         ? 170
           : field.key === 'platform'
-            ? ('auto' as const)
+            ? 56
             : field.key === 'dispatchStatus' || field.key === 'receiverName'
           ? ('auto' as const)
           : field.width,
