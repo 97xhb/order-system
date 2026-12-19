@@ -212,9 +212,8 @@ export class SchemesService {
             name,
             productName: productContent.productName,
             productNameHtml: productContent.productNameHtml,
-            productOptions:
-              (this.productOptionsList(dto.productOptions) ??
-                []) as Prisma.InputJsonValue,
+            productOptions: (this.productOptionsList(dto.productOptions) ??
+              []) as Prisma.InputJsonValue,
             description: this.richText(dto.description, '方案说明'),
             defaultValues: (dto.defaultValues ?? {
               fundingType: 'SUBMITTER_ADVANCED',
@@ -283,10 +282,8 @@ export class SchemesService {
             name: dto.name?.trim(),
             productName: productContent?.productName,
             productNameHtml: productContent?.productNameHtml,
-            productOptions:
-              this.productOptionsList(dto.productOptions) as
-                | Prisma.InputJsonValue
-                | undefined,
+            productOptions: this.productOptionsList(dto.productOptions) as
+              Prisma.InputJsonValue | undefined,
             description:
               dto.description === undefined
                 ? undefined
@@ -332,6 +329,11 @@ export class SchemesService {
   ) {
     const existing = await this.prisma.shareForm.findUnique({
       where: { schemeId },
+      include: {
+        scheme: {
+          select: { productOptions: true },
+        },
+      },
     });
     if (!existing) throw new NotFoundException('方案分享表单不存在');
     if (dto.title !== undefined && !dto.title.trim()) {
@@ -354,6 +356,7 @@ export class SchemesService {
         );
       }
     }
+    const productOptions = this.productOptionsList(dto.productOptions);
 
     const startsAt =
       dto.startsAt === undefined
@@ -390,6 +393,23 @@ export class SchemesService {
           submissionLimit: dto.submissionLimit,
         },
       });
+      if (productOptions !== undefined) {
+        await transaction.orderScheme.update({
+          where: { id: schemeId },
+          data: {
+            productOptions: productOptions as Prisma.InputJsonValue,
+          },
+        });
+        await this.audit(
+          transaction,
+          admin,
+          'UPDATE',
+          'OrderScheme',
+          schemeId,
+          { productOptions: existing.scheme.productOptions ?? [] },
+          { productOptions },
+        );
+      }
       await this.audit(
         transaction,
         admin,

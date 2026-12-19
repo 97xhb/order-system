@@ -104,4 +104,53 @@ describe('SchemesService', () => {
       }),
     );
   });
+
+  it('saves product options in the same transaction as share form settings', async () => {
+    const shareForm = {
+      id: 'share-form-1',
+      schemeId: 'scheme-1',
+      status: 'ACTIVE',
+      title: '在线报单系统',
+      description: null,
+      fieldConfig: {},
+      allowEditBeforeApproval: true,
+      allowDeleteBeforeApproval: false,
+      startsAt: null,
+      expiresAt: null,
+      submissionLimit: null,
+      scheme: { productOptions: ['旧商品'] },
+    };
+    const updateScheme = jest.fn(async () => ({}));
+    const transaction = {
+      shareForm: {
+        update: jest.fn(async () => ({
+          ...shareForm,
+          ...{ productOptions: undefined },
+        })),
+      },
+      orderScheme: { update: updateScheme },
+      auditLog: { create: jest.fn(async () => ({})) },
+    };
+    const prisma = {
+      shareForm: {
+        findUnique: jest.fn().mockResolvedValue(shareForm),
+      },
+      $transaction: jest.fn(async (callback) => callback(transaction)),
+    };
+    const service = new SchemesService(prisma as unknown as PrismaService);
+
+    await service.updateShareForm(
+      'scheme-1',
+      {
+        productOptions: ['  商品 A  ', '', '商品 B', '商品 A'],
+      },
+      admin,
+    );
+
+    expect(transaction.orderScheme.update).toHaveBeenCalledWith({
+      where: { id: 'scheme-1' },
+      data: { productOptions: ['商品 A', '商品 B'] },
+    });
+    expect(transaction.shareForm.update).toHaveBeenCalledTimes(1);
+  });
 });

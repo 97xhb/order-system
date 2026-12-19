@@ -13,8 +13,9 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { SchemeProductOptions } from './create-scheme.dto';
 
-export class UpdateShareFormDto {
+export class UpdateShareFormDto extends SchemeProductOptions {
   @ApiPropertyOptional({ enum: ShareFormStatus })
   @IsOptional()
   @IsEnum(ShareFormStatus)

@@ -351,6 +351,7 @@ const shareForm = reactive<{
   status: string;
   title: string;
   description: string;
+  productOptions: string[];
   allowEditBeforeApproval: boolean;
   allowDeleteBeforeApproval: boolean;
   startsAt: string;
@@ -361,6 +362,7 @@ const shareForm = reactive<{
   status: 'DRAFT',
   title: DEFAULT_SHARE_TITLE,
   description: '',
+  productOptions: [],
   allowEditBeforeApproval: true,
   allowDeleteBeforeApproval: false,
   startsAt: '',
@@ -516,6 +518,7 @@ const openShare = (item: Scheme) => {
     status: item.shareForm.status,
     title: item.shareForm.title || DEFAULT_SHARE_TITLE,
     description: editorHtml(item.shareForm.description ?? ''),
+    productOptions: Array.isArray(item.productOptions) ? [...item.productOptions] : [],
     allowEditBeforeApproval: item.shareForm.allowEditBeforeApproval,
     allowDeleteBeforeApproval: item.shareForm.allowDeleteBeforeApproval,
     startsAt: item.shareForm.startsAt ?? '',
@@ -528,6 +531,12 @@ const openShare = (item: Scheme) => {
 };
 
 const saveShare = async () => {
+  const productOptions = [
+    ...new Set(
+      shareForm.productOptions.map((option) => String(option ?? '').trim()).filter(Boolean),
+    ),
+  ];
+  shareForm.productOptions = productOptions;
   (Object.keys(shareForm.fieldConfig.fields) as FieldKey[]).forEach((key) => {
     const rule = shareForm.fieldConfig.fields[key];
     if (!rule.visible) {
@@ -573,6 +582,7 @@ const saveShare = async () => {
   try {
     await http.patch(`/admin/schemes/${activeSchemeId.value}/share-form`, {
       ...shareForm,
+      productOptions,
       startsAt: shareForm.startsAt || null,
       expiresAt: shareForm.expiresAt || null,
       submissionLimit: shareForm.submissionLimit || null,
@@ -953,26 +963,6 @@ onBeforeUnmount(() => {
             @update:plain-text="schemeForm.productName = $event"
           />
         </el-form-item>
-        <el-form-item class="span-two">
-          <template #label>
-            <div class="scheme-description-heading">
-              <span class="scheme-description-mark">选</span>
-              <div>
-                <strong>商品选项</strong>
-                <small>报单页将平铺展示，报单人点选其中一个；留空则保持手工填写</small>
-              </div>
-            </div>
-          </template>
-          <el-select
-            v-model="schemeForm.productOptions"
-            multiple
-            filterable
-            allow-create
-            default-first-option
-            :reserve-keyword="false"
-            placeholder="输入商品名称后回车添加，例如：iPhone 16 128G * 1"
-          />
-        </el-form-item>
         <el-form-item label="方案启用"><el-switch v-model="schemeForm.enabled" /></el-form-item>
         <template v-if="!editingSchemeId"
           ><el-form-item label="分享链接初始状态"
@@ -1097,7 +1087,10 @@ onBeforeUnmount(() => {
             v-for="(label, key) in fieldLabels"
             :key="key"
             class="card-choice field-permission-card"
-            :class="{ 'is-selected': shareForm.fieldConfig.fields[key].visible }"
+            :class="{
+              'is-selected': shareForm.fieldConfig.fields[key].visible,
+              'is-product-field': key === 'productName',
+            }"
           >
             <div class="field-card-heading">
               <span class="field-card-copy">
@@ -1174,6 +1167,34 @@ onBeforeUnmount(() => {
                 v-model="shareForm.fieldConfig.fields[key].noteColor"
                 :default-color="DEFAULT_FIELD_NOTE_COLOR"
               />
+            </div>
+            <div
+              v-if="key === 'productName' && shareForm.fieldConfig.fields[key].visible"
+              class="product-option-editor"
+            >
+              <div class="product-option-heading">
+                <div>
+                  <strong>报单商品选项</strong>
+                  <small>报单人直接点选，未添加时保持手工填写</small>
+                </div>
+                <span>{{
+                  shareForm.productOptions.length
+                    ? `已添加 ${shareForm.productOptions.length} 项`
+                    : '未设置选项'
+                }}</span>
+              </div>
+              <el-select
+                v-model="shareForm.productOptions"
+                multiple
+                filterable
+                allow-create
+                default-first-option
+                :reserve-keyword="false"
+                placeholder="输入商品名称后回车添加，例如：iPhone 16 128G * 1"
+              />
+              <p>
+                添加后，公开报单页会一行展示一个选项，并固定保留“其他”供报单人单行填写；清空后恢复原有手工填写。
+              </p>
             </div>
           </section>
         </div>
@@ -1579,6 +1600,9 @@ onBeforeUnmount(() => {
   padding: 10px;
   cursor: default;
 }
+.field-permission-card.is-product-field {
+  grid-column: 1 / -1;
+}
 .field-card-heading {
   display: flex;
   align-items: flex-start;
@@ -1714,6 +1738,54 @@ onBeforeUnmount(() => {
 }
 .field-note-editor :deep(.el-input) {
   min-width: 0;
+}
+.product-option-editor {
+  margin-top: 10px;
+  padding: 11px;
+  border: 1px solid color-mix(in srgb, var(--app-primary) 20%, var(--app-border));
+  border-radius: var(--app-radius-card);
+  background: color-mix(in srgb, var(--app-primary-soft) 35%, var(--app-card-solid));
+}
+.product-option-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  gap: 12px;
+}
+.product-option-heading > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.product-option-heading strong {
+  color: var(--app-heading);
+  font-size: var(--app-text-xs);
+}
+.product-option-heading small,
+.product-option-editor p {
+  color: var(--app-muted);
+  font-size: var(--app-text-micro);
+  line-height: 1.5;
+}
+.product-option-heading small {
+  margin-top: 1px;
+}
+.product-option-heading > span {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: var(--app-radius-chip);
+  color: var(--app-primary);
+  background: var(--app-card-solid);
+  font-size: var(--app-text-micro);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.product-option-editor :deep(.el-select) {
+  width: 100%;
+}
+.product-option-editor p {
+  margin: 7px 0 0;
 }
 .count-cell {
   display: inline-flex;
@@ -1986,6 +2058,9 @@ onBeforeUnmount(() => {
   .dialog-grid,
   .field-grid {
     grid-template-columns: 1fr;
+  }
+  .field-permission-card.is-product-field {
+    grid-column: 1;
   }
   .span-two {
     grid-column: 1;
