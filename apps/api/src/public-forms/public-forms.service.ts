@@ -172,6 +172,16 @@ export class PublicFormsService {
     return normalizeAmountFormulas(value, allowed);
   }
 
+  private productOptionsList(value: Prisma.JsonValue | null | undefined) {
+    if (!Array.isArray(value)) return [] as string[];
+    const options: string[] = [];
+    for (const item of value) {
+      const option = String(item ?? '').trim();
+      if (option && !options.includes(option)) options.push(option);
+    }
+    return options;
+  }
+
   private async getForm(publicToken: string, requireActive: boolean) {
     const form = await this.prisma.shareForm.findUnique({
       where: { publicToken },
@@ -507,6 +517,9 @@ export class PublicFormsService {
         scheme: {
           name: form.scheme.name,
           productName: form.scheme.productName,
+          productOptions: this.productOptionsList(
+            form.scheme.productOptions,
+          ),
           productNameHtml: sanitizeShareFormRichText(
             form.scheme.productNameHtml,
           ),
@@ -584,6 +597,7 @@ export class PublicFormsService {
       scheme: {
         name?: string | null;
         productName?: string | null;
+        productOptions?: Prisma.JsonValue | null;
         defaultValues?: Prisma.JsonValue | null;
       };
     },
@@ -617,15 +631,24 @@ export class PublicFormsService {
       throw new BadRequestException('选择的品类不可用');
     }
 
+    // 配置了商品可选列表时报单人必须从选项中选择，不再回填方案名称
+    const productOptions = this.productOptionsList(form.scheme.productOptions);
     const productName =
       this.clean(
         this.visibleValue(
           config,
           'productName',
           dto.productName,
-          form.scheme.name || form.scheme.productName,
+          productOptions.length ? '' : form.scheme.name || form.scheme.productName,
         ),
       ) ?? '';
+    if (
+      productOptions.length &&
+      productName &&
+      !productOptions.includes(productName)
+    ) {
+      throw new BadRequestException('商品名称必须是方案可选商品中的一项');
+    }
 
     const nickname = this.clean(
       this.visibleValue(config, 'wechatNickname', dto.wechatNickname, ''),

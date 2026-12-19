@@ -3,6 +3,7 @@ import { ShareFormStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsArray,
   IsEnum,
   IsInt,
   IsObject,
@@ -11,11 +12,25 @@ import {
   IsUUID,
   Matches,
   Max,
+  ArrayMaxSize,
   MaxLength,
   Min,
 } from 'class-validator';
 
-export class CreateSchemeDto {
+export class SchemeProductOptions {
+  @ApiPropertyOptional({
+    description: '报单页商品可选列表，报单人从中单选',
+    example: ['iPhone 16 128G * 1', 'iPhone 16 256G * 1'],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(5_000, { each: true })
+  productOptions?: string[];
+}
+
+export class CreateSchemeDto extends SchemeProductOptions {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()

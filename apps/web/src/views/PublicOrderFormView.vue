@@ -88,6 +88,7 @@ interface BootstrapData {
     scheme: {
       name: string;
       productName: string;
+      productOptions: string[];
       productNameHtml: string | null;
       description: string | null;
       defaultValues: Record<string, unknown> | null;
@@ -128,7 +129,13 @@ interface MyOrder {
 }
 
 const route = useRoute();
-const token = computed(() => String(route.params.token));
+// iOS 微信/浏览器粘贴打开时可能带空白或中文标点，进入接口前统一清理
+const token = computed(() =>
+  String(route.params.token ?? '')
+    .replace(/\s+/g, '')
+    .replace(/^[。．，,;；!！?？、''""~～。]+/, '')
+    .replace(/[。．，,;；!！?？、''""~～。]+$/, ''),
+);
 const loading = ref(true);
 const submitting = ref(false);
 const loadError = ref('');
@@ -317,7 +324,11 @@ const applyDefaults = () => {
   form.amountFormulas = {};
   form.platformId = String(defaults.platformId ?? data.value?.options.platforms[0]?.id ?? '');
   form.categoryId = '';
-  form.productName = data.value?.form.scheme.name || data.value?.form.scheme.productName || '';
+  const productOptions = data.value?.form.scheme.productOptions ?? [];
+  resetProductSelection();
+  form.productName = productOptions.length
+    ? ''
+    : data.value?.form.scheme.name || data.value?.form.scheme.productName || '';
   form.fundingType = fundingTypeOptions.value[0]?.value ?? 'SELF_PAID';
   form.orderAmount = defaults.orderAmount === undefined ? undefined : Number(defaults.orderAmount);
   form.paymentDiscountAmount = Number(defaults.paymentDiscountAmount ?? 0);
@@ -334,6 +345,7 @@ const applyDefaults = () => {
 const clearForNext = () => {
   editingId.value = null;
   editingReviewStatus.value = null;
+  resetProductSelection();
   form.orderedAt = formatLocalDate();
   form.platformOrderNo = '';
   form.dispatchStatus = 'NOT_SHIPPED';
@@ -478,6 +490,26 @@ const isFreeSettlement = computed(() => settlementMode.value === 'FREE');
 /** 批量报单的公共字段与逐行字段，完全由当前方案的自定义字段配置决定。 */
 const batchSharedFieldKeys = computed(() => sharedBatchFields(fieldConfig.value));
 const batchRowFieldKeys = computed(() => rowBatchFields(fieldConfig.value));
+const productOptions = computed(() => data.value?.form.scheme.productOptions ?? []);
+const selectedProductOption = ref('');
+const customProductName = ref('');
+
+const setProductOption = (option: string) => {
+  selectedProductOption.value = option;
+  form.productName = option === '其他' ? customProductName.value : option;
+};
+
+const syncCustomProductName = () => {
+  if (selectedProductOption.value === '其他') {
+    form.productName = customProductName.value;
+  }
+};
+
+const resetProductSelection = () => {
+  selectedProductOption.value = '';
+  customProductName.value = '';
+};
+
 const batchColumns = computed<BatchColumnDef[]>(() =>
   batchFieldColumns(fieldConfig.value).map((column) => ({
     key: column.key,
@@ -914,6 +946,18 @@ const editOrder = (order: MyOrder) => {
     amountFormulas: { ...(order.amountFormulas ?? {}) },
     notes: order.notes ?? '',
   });
+  const options = data.value?.form.scheme.productOptions ?? [];
+  if (options.length) {
+    if (options.includes(order.productName)) {
+      selectedProductOption.value = order.productName;
+      customProductName.value = '';
+    } else {
+      selectedProductOption.value = '其他';
+      customProductName.value = order.productName;
+    }
+  } else {
+    resetProductSelection();
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
@@ -1150,12 +1194,48 @@ onMounted(() => void load());
                 <template #label>
                   <OrderFieldLabel
                     label="商品/方案*数量"
-                    :hint="field('productName').note"
+                    :hint="
+                      productOptions.length
+                        ? field('productName').note ||
+                          '选择方案，没有下单的方案选择“其他”自行添加'
+                        : field('productName').note
+                    "
                     :color="field('productName').noteColor"
                     :required="field('productName').required"
                   />
                 </template>
+                <div v-if="productOptions.length" class="product-option-list">
+                  <button
+                    v-for="option in productOptions"
+                    :key="option"
+                    type="button"
+                    class="product-option-item"
+                    :class="{ 'is-selected': selectedProductOption === option }"
+                    :disabled="!canEditField('productName')"
+                    @click="setProductOption(option)"
+                  >
+                    {{ option }}
+                  </button>
+                  <button
+                    type="button"
+                    class="product-option-item"
+                    :class="{ 'is-selected': selectedProductOption === '其他' }"
+                    :disabled="!canEditField('productName')"
+                    @click="setProductOption('其他')"
+                  >
+                    其他
+                  </button>
+                </div>
                 <el-input
+                  v-if="productOptions.length && selectedProductOption === '其他'"
+                  v-model="customProductName"
+                  :disabled="!canEditField('productName')"
+                  maxlength="5000"
+                  placeholder="请填写具体商品和数量"
+                  @input="syncCustomProductName"
+                />
+                <el-input
+                  v-else-if="!productOptions.length"
                   v-model="form.productName"
                   :disabled="!canEditField('productName')"
                   type="textarea"
@@ -1278,7 +1358,7 @@ onMounted(() => void load());
                   :disabled="!canEditField('purchaseAddress')"
                   type="textarea"
                   :rows="2"
-                  placeholder="支持收件人-电话-地址、收件人-地址或纯地址"
+                  placeholder="收件人-xx省xx市xx区/镇"
                   @blur="formatPurchaseAddress"
                 />
               </el-form-item>
@@ -1612,8 +1692,61 @@ onMounted(() => void load());
                   >
                     <td class="batch-col-index">{{ index + 1 }}</td>
                     <td v-for="column in batchColumns" :key="column.key">
+                      <div
+                        v-if="column.key === 'productName' && productOptions.length"
+                        class="product-option-list is-compact"
+                      >
+                        <button
+                          v-for="option in productOptions"
+                          :key="option"
+                          type="button"
+                          class="product-option-item"
+                          :class="{ 'is-selected': row.values[column.key] === option }"
+                          :disabled="
+                            !batchFieldEditable(column.fieldKey) || row.status === 'success'
+                          "
+                          @click="
+                            row.values[column.key] = option;
+                            revalidateBatchRow(row);
+                          "
+                        >
+                          {{ option }}
+                        </button>
+                        <button
+                          type="button"
+                          class="product-option-item"
+                          :class="{
+                            'is-selected':
+                              row.values[column.key] !== '' &&
+                              !productOptions.includes(row.values[column.key]),
+                          }"
+                          :disabled="
+                            !batchFieldEditable(column.fieldKey) || row.status === 'success'
+                          "
+                          @click="
+                            row.values[column.key] = '';
+                            revalidateBatchRow(row);
+                          "
+                        >
+                          其他
+                        </button>
+                        <el-input
+                          v-if="
+                            row.values[column.key] !== '' &&
+                            !productOptions.includes(row.values[column.key])
+                          "
+                          v-model="row.values[column.key]"
+                          class="product-option-custom-input"
+                          :disabled="
+                            !batchFieldEditable(column.fieldKey) || row.status === 'success'
+                          "
+                          size="small"
+                          placeholder="填写具体商品"
+                          @input="revalidateBatchRow(row)"
+                        />
+                      </div>
                       <el-input
-                        v-if="column.kind !== 'money'"
+                        v-else-if="column.kind !== 'money'"
                         v-model="row.values[column.key]"
                         :disabled="!batchFieldEditable(column.fieldKey) || row.status === 'success'"
                         size="small"
@@ -2873,5 +3006,56 @@ footer {
     padding-right: 8px;
     padding-left: 8px;
   }
+}
+
+.product-option-list {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.product-option-list.is-compact {
+  gap: 6px;
+}
+
+.product-option-item {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface-card);
+  color: var(--app-text-strong);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  word-break: break-all;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.product-option-item.is-selected {
+  border-color: color-mix(in srgb, var(--app-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--app-primary) 10%, transparent);
+  color: var(--app-primary);
+  font-weight: 600;
+}
+
+.product-option-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.product-option-list.is-compact .product-option-item {
+  min-height: 26px;
+  padding: 3px 10px;
+  font-size: 12px;
 }
 </style>

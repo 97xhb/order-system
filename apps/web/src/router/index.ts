@@ -124,6 +124,12 @@ const router = createRouter({
       meta: { title: '填写下单信息', publicAccess: true },
     },
     {
+      // iOS 打开链接时可能带尾斜杠，保持同一页面可达
+      path: '/form/:token/',
+      component: () => import('../views/PublicOrderFormView.vue'),
+      meta: { title: '填写下单信息', publicAccess: true },
+    },
+    {
       path: '/payout/:token',
       component: () => import('../views/PublicPayoutRegistrationView.vue'),
       meta: { title: '填写回款资料', publicAccess: true },

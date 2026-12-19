@@ -45,6 +45,16 @@ export class SchemesService {
     return { productName: plainText, productNameHtml: html };
   }
 
+  private productOptionsList(value?: string[] | null) {
+    if (!Array.isArray(value)) return undefined;
+    const options: string[] = [];
+    for (const item of value) {
+      const option = String(item ?? '').trim();
+      if (option && !options.includes(option)) options.push(option);
+    }
+    return options;
+  }
+
   private richText(value: string | undefined, label: string) {
     const html = sanitizeShareFormRichText(value);
     if (
@@ -202,6 +212,9 @@ export class SchemesService {
             name,
             productName: productContent.productName,
             productNameHtml: productContent.productNameHtml,
+            productOptions:
+              (this.productOptionsList(dto.productOptions) ??
+                []) as Prisma.InputJsonValue,
             description: this.richText(dto.description, '方案说明'),
             defaultValues: (dto.defaultValues ?? {
               fundingType: 'SUBMITTER_ADVANCED',
@@ -270,6 +283,10 @@ export class SchemesService {
             name: dto.name?.trim(),
             productName: productContent?.productName,
             productNameHtml: productContent?.productNameHtml,
+            productOptions:
+              this.productOptionsList(dto.productOptions) as
+                | Prisma.InputJsonValue
+                | undefined,
             description:
               dto.description === undefined
                 ? undefined

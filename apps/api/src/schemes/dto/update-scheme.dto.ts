@@ -12,8 +12,9 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { SchemeProductOptions } from './create-scheme.dto';
 
-export class UpdateSchemeDto {
+export class UpdateSchemeDto extends SchemeProductOptions {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()

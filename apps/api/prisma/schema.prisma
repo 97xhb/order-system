@@ -306,6 +306,7 @@ model OrderScheme {
   name            String   @db.VarChar(150)
   productName     String   @map("product_name") @db.Text
   productNameHtml String?  @map("product_name_html") @db.Text
+  productOptions  Json?    @map("product_options")
   description     String?  @db.Text
   defaultValues   Json?    @map("default_values")
   enabled         Boolean  @default(true)

@@ -55,6 +55,7 @@ interface Scheme {
   name: string;
   productName: string;
   productNameHtml: string | null;
+  productOptions: string[];
   description: string | null;
   enabled: boolean;
   sortOrder: number;
@@ -339,6 +340,7 @@ const schemeForm = reactive({
   name: '',
   productName: '',
   productNameHtml: '',
+  productOptions: [] as string[],
   description: '',
   enabled: true,
   shareFormStatus: 'ACTIVE',
@@ -437,6 +439,7 @@ const openScheme = (item?: Scheme) => {
     name: item?.name ?? '',
     productName: item?.productName ?? '',
     productNameHtml: item ? (item.productNameHtml ?? editorHtml(item.productName)) : '',
+    productOptions: item?.productOptions ?? [],
     description: editorHtml(item?.description ?? ''),
     enabled: item?.enabled ?? true,
     shareFormStatus: 'ACTIVE',
@@ -463,6 +466,7 @@ const saveScheme = async () => {
     const payload = {
       ...schemeForm,
       code: schemeForm.code || undefined,
+      productOptions: schemeForm.productOptions,
     };
     if (editingSchemeId.value) {
       const { shareFormStatus: _status, shareTitle: _title, ...updatePayload } = payload;
@@ -947,6 +951,26 @@ onBeforeUnmount(() => {
             :max-height="360"
             placeholder="填写商品、数量及本方案内容，支持多行"
             @update:plain-text="schemeForm.productName = $event"
+          />
+        </el-form-item>
+        <el-form-item class="span-two">
+          <template #label>
+            <div class="scheme-description-heading">
+              <span class="scheme-description-mark">选</span>
+              <div>
+                <strong>商品选项</strong>
+                <small>报单页将平铺展示，报单人点选其中一个；留空则保持手工填写</small>
+              </div>
+            </div>
+          </template>
+          <el-select
+            v-model="schemeForm.productOptions"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            :reserve-keyword="false"
+            placeholder="输入商品名称后回车添加，例如：iPhone 16 128G * 1"
           />
         </el-form-item>
         <el-form-item label="方案启用"><el-switch v-model="schemeForm.enabled" /></el-form-item>

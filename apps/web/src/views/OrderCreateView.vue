@@ -832,7 +832,7 @@ onMounted(async () => {
               v-model="form.purchaseAddress"
               type="textarea"
               :rows="2"
-              placeholder="支持收件人-电话-地址、收件人-地址或纯地址"
+              placeholder="收件人-xx省xx市xx区/镇"
               @blur="formatPurchaseAddress"
             />
             <div class="address-quick-actions">
