@@ -411,7 +411,7 @@ const linkIdentity = async () => {
 
 const submit = async () => {
   if (!editingId.value && !canSubmitNew.value) {
-    ElMessage.warning('该方案当前已停用，暂不能提交新报单');
+    ElMessage.warning('当前已关闭报单，暂时不能提交新报单');
     return;
   }
   for (const key of requiredFieldOrder) {
@@ -1074,7 +1074,7 @@ onMounted(() => void load());
           type="warning"
           :closable="false"
           show-icon
-          title="方案已停用，暂不能提交新报单"
+          title="当前已关闭报单，暂时不能提交新报单"
           description="已有报单仍可查看和修改；管理员确认后的订单仍不可修改。"
         />
         <section v-if="data.form.scheme.description" class="form-description-card">
@@ -1196,8 +1196,7 @@ onMounted(() => void load());
                     label="商品/方案*数量"
                     :hint="
                       productOptions.length
-                        ? field('productName').note ||
-                          '选择方案，没有下单的方案选择“其他”自行添加'
+                        ? field('productName').note || '选择方案，没有下单的方案选择“其他”自行添加'
                         : field('productName').note
                     "
                     :color="field('productName').noteColor"
@@ -1584,7 +1583,7 @@ onMounted(() => void load());
                   :disabled="!editingId && !canSubmitNew"
                   >{{
                     !editingId && !canSubmitNew
-                      ? '方案已停用，暂不能提交'
+                      ? '当前已关闭报单'
                       : editingId
                         ? editingReviewStatus === 'REJECTED'
                           ? '重新提交审核'
@@ -1804,7 +1803,7 @@ onMounted(() => void load());
                 :disabled="!canSubmitNew"
                 @click="submitBatch"
               >
-                {{ canSubmitNew ? `批量提交 ${batchRows.length} 条` : '方案已停用，暂不能提交' }}
+                {{ canSubmitNew ? `批量提交 ${batchRows.length} 条` : '当前已关闭报单' }}
               </el-button>
             </div>
           </section>
@@ -1886,9 +1885,8 @@ onMounted(() => void load());
             class="public-status-pill"
             :class="statusPillTones[order.reviewStatus]"
             style="margin-top: 2px"
-            >{{
-            statusLabels[order.reviewStatus]
-          }}</span>
+            >{{ statusLabels[order.reviewStatus] }}</span
+          >
         </div>
         <div class="order-info">
           <span v-if="order.productName" class="order-product">
@@ -1902,9 +1900,8 @@ onMounted(() => void load());
           ><span
             class="public-status-pill"
             :class="settlementPillTones[order.submitterSettlementStatus]"
-            >{{
-            payoutLabels[order.submitterSettlementStatus]
-          }}</span>
+            >{{ payoutLabels[order.submitterSettlementStatus] }}</span
+          >
         </div>
         <div v-if="order.canEdit || order.canDelete" class="order-actions">
           <el-button v-if="order.canEdit" size="small" @click="editOrder(order)">{{

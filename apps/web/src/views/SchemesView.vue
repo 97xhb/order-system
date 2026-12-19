@@ -372,16 +372,16 @@ const shareForm = reactive<{
 });
 
 const statusLabels: Record<string, string> = {
-  DRAFT: '草稿',
-  ACTIVE: '开放登记',
-  PAUSED: '暂停',
-  EXPIRED: '已过期',
+  DRAFT: '链接停用',
+  ACTIVE: '链接启用',
+  PAUSED: '链接停用',
+  EXPIRED: '链接停用',
 };
-const statusTypes: Record<string, 'success' | 'warning' | 'info' | 'danger'> = {
+const statusTypes: Record<string, 'success' | 'info'> = {
   DRAFT: 'info',
   ACTIVE: 'success',
-  PAUSED: 'warning',
-  EXPIRED: 'danger',
+  PAUSED: 'info',
+  EXPIRED: 'info',
 };
 
 const publicLink = (token: string) => `${window.location.origin}/form/${token}`;
@@ -748,14 +748,14 @@ onBeforeUnmount(() => {
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="方案状态" width="100"
+          <el-table-column label="报单状态" width="110"
             ><template #default="{ row }"
               ><el-tag :type="row.enabled ? 'success' : 'info'">{{
-                row.enabled ? '启用' : '停用'
+                row.enabled ? '开启报单' : '关闭报单'
               }}</el-tag></template
             ></el-table-column
           >
-          <el-table-column label="分享状态" width="120"
+          <el-table-column label="链接状态" width="112"
             ><template #default="{ row }"
               ><el-tag v-if="row.shareForm" :type="statusTypes[row.shareForm.status]">{{
                 statusLabels[row.shareForm.status]
@@ -849,13 +849,13 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <el-tag :type="row.enabled ? 'success' : 'info'" size="small">
-                {{ row.enabled ? '启用' : '停用' }}
+                {{ row.enabled ? '开启报单' : '关闭报单' }}
               </el-tag>
             </header>
 
             <div class="scheme-mobile-stats">
               <div>
-                <span>分享状态</span>
+                <span>链接状态</span>
                 <el-tag v-if="row.shareForm" :type="statusTypes[row.shareForm.status]" size="small">
                   {{ statusLabels[row.shareForm.status] }}
                 </el-tag>
@@ -963,12 +963,19 @@ onBeforeUnmount(() => {
             @update:plain-text="schemeForm.productName = $event"
           />
         </el-form-item>
-        <el-form-item label="方案启用"><el-switch v-model="schemeForm.enabled" /></el-form-item>
+        <el-form-item label="报单状态">
+          <el-switch
+            v-model="schemeForm.enabled"
+            inline-prompt
+            active-text="开启"
+            inactive-text="关闭"
+          />
+        </el-form-item>
         <template v-if="!editingSchemeId"
-          ><el-form-item label="分享链接初始状态"
+          ><el-form-item label="链接初始状态"
             ><el-select v-model="schemeForm.shareFormStatus"
-              ><el-option label="立即开放" value="ACTIVE" /><el-option
-                label="先保存草稿"
+              ><el-option label="链接启用" value="ACTIVE" /><el-option
+                label="链接停用"
                 value="DRAFT" /></el-select></el-form-item
           ><el-form-item label="分享页标题"
             ><el-input
@@ -1026,11 +1033,9 @@ onBeforeUnmount(() => {
           <div class="dialog-grid">
             <el-form-item label="链接状态"
               ><el-select v-model="shareForm.status"
-                ><el-option
-                  v-for="(label, value) in statusLabels"
-                  :key="value"
-                  :label="label"
-                  :value="value" /></el-select
+                ><el-option label="链接启用" value="ACTIVE" /><el-option
+                  label="链接停用"
+                  value="PAUSED" /></el-select
             ></el-form-item>
             <el-form-item label="标题"
               ><el-input v-model="shareForm.title" placeholder="在线报单系统"
