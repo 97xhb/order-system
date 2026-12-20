@@ -96,7 +96,6 @@ const setBoolean = (value: boolean) => emit('update:modelValue', value);
       :model-value="textValue"
       :disabled="disabled"
       clearable
-      :placeholder="label"
       @update:model-value="setText"
     />
     <el-input
@@ -105,7 +104,6 @@ const setBoolean = (value: boolean) => emit('update:modelValue', value);
       :disabled="disabled"
       type="textarea"
       :rows="3"
-      :placeholder="label"
       @update:model-value="setText"
     />
     <MoneyFormulaInput
@@ -116,7 +114,6 @@ const setBoolean = (value: boolean) => emit('update:modelValue', value);
       :variables="variables"
       :variable-labels="variableLabels"
       :variable-key="label"
-      placeholder="数字或公式"
       @update:model-value="setMoney"
       @update:formula="emit('update:formula', $event)"
     />
@@ -179,7 +176,7 @@ const setBoolean = (value: boolean) => emit('update:modelValue', value);
       v-else-if="kind === 'platform'"
       :model-value="textValue"
       :disabled="disabled"
-      placeholder="请选择平台"
+      placeholder=""
       @update:model-value="emit('update:modelValue', $event)"
     >
       <el-option
@@ -194,7 +191,7 @@ const setBoolean = (value: boolean) => emit('update:modelValue', value);
       :model-value="textValue"
       :disabled="disabled"
       clearable
-      placeholder="可留空，由管理员补充"
+      placeholder=""
       @update:model-value="emit('update:modelValue', $event)"
     >
       <el-option
@@ -231,7 +228,7 @@ const setBoolean = (value: boolean) => emit('update:modelValue', value);
       v-else-if="kind === 'dispatch'"
       :model-value="textValue"
       :disabled="disabled"
-      placeholder="请选择发货状态"
+      placeholder=""
       @update:model-value="emit('update:modelValue', $event)"
     >
       <el-option

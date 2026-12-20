@@ -774,17 +774,6 @@ const setBatchSharedFormula = (key: FieldKey, formula: string) => {
 
 const batchSharedKind = (key: FieldKey) => SHARE_FORM_FIELD_META[key].kind;
 
-const batchPastePlaceholder = computed(() => {
-  const columns = batchColumns.value.map((column) => column.label);
-  if (!columns.length) {
-    return '当前方案的字段配置里没有设置为「逐行填写」的字段，请先到后台方案配置中调整。';
-  }
-  const tail = batchRowFieldKeys.value.includes('platformOrderNo')
-    ? '没有表头时按每行一个平台订单号处理。'
-    : '当前方案的平台订单号为公共填写或已隐藏，粘贴时请带表头。';
-  return `在这里粘贴表格数据，每行一条订单。带表头会按“${columns.join(' / ')}”自动分列；${tail}`;
-});
-
 const submitBatch = async () => {
   if (!batchRows.value.length) {
     ElMessage.warning('请先粘贴或添加需要报单的订单');
@@ -1154,7 +1143,6 @@ onMounted(() => void load());
                   v-model="form.wechatNickname"
                   :disabled="!canEditField('wechatNickname')"
                   clearable
-                  placeholder="填写当前微信昵称"
                 />
               </el-form-item>
               <el-form-item
@@ -1172,7 +1160,7 @@ onMounted(() => void load());
                 <el-select
                   v-model="form.platformId"
                   :disabled="!canEditField('platformId')"
-                  placeholder="请选择平台"
+                  placeholder=""
                   ><el-option
                     v-for="platform in data.options.platforms"
                     :key="platform.id"
@@ -1196,7 +1184,7 @@ onMounted(() => void load());
                   v-model="form.categoryId"
                   :disabled="!canEditField('categoryId')"
                   clearable
-                  placeholder="可留空，由管理员补充"
+                  placeholder=""
                 >
                   <el-option
                     v-for="category in data.options.categories"
@@ -1250,7 +1238,6 @@ onMounted(() => void load());
                   v-model="customProductName"
                   :disabled="!canEditField('productName')"
                   maxlength="5000"
-                  placeholder="请填写具体商品和数量"
                   @input="syncCustomProductName"
                 />
                 <el-input
@@ -1261,7 +1248,6 @@ onMounted(() => void load());
                   :autosize="{ minRows: 4, maxRows: 12 }"
                   maxlength="5000"
                   show-word-limit
-                  placeholder="填写本次实际报单内容，支持多行；未填写可由管理员补充"
                 />
               </el-form-item>
               <el-form-item
@@ -1301,7 +1287,6 @@ onMounted(() => void load());
                   type="textarea"
                   :autosize="{ minRows: 2, maxRows: 6 }"
                   maxlength="800"
-                  placeholder="支持多行填写平台订单号"
                 />
               </el-form-item>
               <el-form-item
@@ -1355,7 +1340,6 @@ onMounted(() => void load());
                 <el-input
                   v-model="form.inboundTrackingNo"
                   :disabled="!canEditField('inboundTrackingNo')"
-                  placeholder="未发货可留空"
                   @input="handleInboundTrackingInput"
                 />
               </el-form-item>
@@ -1377,7 +1361,6 @@ onMounted(() => void load());
                   :disabled="!canEditField('purchaseAddress')"
                   type="textarea"
                   :rows="2"
-                  placeholder="收件人-xx省xx市xx区/镇"
                   @blur="formatPurchaseAddress"
                 />
               </el-form-item>
@@ -1462,7 +1445,6 @@ onMounted(() => void load());
                   :variables="formulaVariables"
                   :variable-labels="MONEY_FORMULA_VARIABLE_LABELS"
                   variable-key="下单金额"
-                  placeholder="数字或 =100*{数量}"
                 />
               </el-form-item>
               <el-form-item
@@ -1485,7 +1467,6 @@ onMounted(() => void load());
                   :variable-labels="MONEY_FORMULA_VARIABLE_LABELS"
                   variable-key="支付优惠"
                 />
-                <div class="field-help">未使用支付优惠可留空或填 0。</div>
               </el-form-item>
               <el-form-item
                 v-if="field('rebateScanned').visible"
@@ -1664,7 +1645,6 @@ onMounted(() => void load());
               type="textarea"
               :rows="6"
               class="batch-paste-input"
-              :placeholder="batchPastePlaceholder"
             />
             <div class="batch-toolbar">
               <el-button type="primary" plain :loading="batchParsing" @click="parseBatchPaste">
@@ -1760,7 +1740,6 @@ onMounted(() => void load());
                             !batchFieldEditable(column.fieldKey) || row.status === 'success'
                           "
                           size="small"
-                          placeholder="填写具体商品"
                           @input="revalidateBatchRow(row)"
                         />
                       </div>
@@ -1769,7 +1748,6 @@ onMounted(() => void load());
                         v-model="row.values[column.key]"
                         :disabled="!batchFieldEditable(column.fieldKey) || row.status === 'success'"
                         size="small"
-                        :placeholder="column.label"
                         @input="revalidateBatchRow(row)"
                       />
                       <el-input
@@ -1777,7 +1755,6 @@ onMounted(() => void load());
                         v-model="row.values[column.key]"
                         :disabled="!batchFieldEditable(column.fieldKey) || row.status === 'success'"
                         size="small"
-                        :placeholder="column.label"
                         @input="revalidateBatchRow(row)"
                       />
                       <MoneyFormulaInput
@@ -1788,7 +1765,6 @@ onMounted(() => void load());
                         :variables="batchRowFormulaVariables(row)"
                         :variable-labels="MONEY_FORMULA_VARIABLE_LABELS"
                         :variable-key="column.label"
-                        placeholder="数字或公式"
                         @update:model-value="setBatchAmount(row, column.key, $event)"
                         @update:formula="setBatchFormula(row, column.key, $event)"
                         @blur="revalidateBatchRow(row)"
@@ -1958,7 +1934,6 @@ onMounted(() => void load());
           clearable
           maxlength="50"
           autocomplete="off"
-          placeholder="例如：WX-8F2K7M9P4Q"
           @input="identityCodeInput = normalizeIdentityCode(identityCodeInput)"
           @keyup.enter="linkIdentity"
         />
@@ -1994,7 +1969,7 @@ onMounted(() => void load());
           </el-select>
         </el-form-item>
         <el-form-item label="名称" required>
-          <el-input v-model="payoutForm.label" placeholder="例如：常用微信、工商银行卡" />
+          <el-input v-model="payoutForm.label" />
         </el-form-item>
         <el-form-item label="收款人姓名">
           <el-input v-model="payoutForm.accountName" />
@@ -2003,7 +1978,7 @@ onMounted(() => void load());
           <el-input v-model="payoutForm.bankName" />
         </el-form-item>
         <el-form-item label="账号/卡号" class="span-two">
-          <el-input v-model="payoutForm.accountValue" placeholder="微信号、支付宝账号或银行卡号" />
+          <el-input v-model="payoutForm.accountValue" />
         </el-form-item>
         <el-form-item label="设为默认" class="span-two">
           <el-switch v-model="payoutForm.isDefault" />
@@ -2622,11 +2597,6 @@ footer {
   border-color: var(--app-info-border) !important;
   color: var(--app-primary);
   background: var(--app-info-soft);
-}
-.field-help {
-  margin-top: 5px;
-  color: var(--app-muted);
-  font-size: var(--app-text-base);
 }
 .submit-area {
   display: flex;
