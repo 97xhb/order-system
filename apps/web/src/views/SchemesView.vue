@@ -832,8 +832,6 @@ onBeforeUnmount(() => {
               <div>
                 <el-button
                   size="small"
-                  type="primary"
-                  plain
                   :disabled="!row.shareForm"
                   @click="shareSchemeLink(row)"
                 >
