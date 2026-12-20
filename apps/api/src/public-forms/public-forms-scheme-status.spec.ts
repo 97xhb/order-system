@@ -84,14 +84,71 @@ describe('PublicFormsService scheme status', () => {
 
     await expect(
       service.createOrder('token-1', identity, {} as never, {}),
-    ).rejects.toThrow('该方案当前已停用，暂不能提交新报单');
+    ).rejects.toThrow('当前已关闭登记，暂不能提交新报单');
+  });
+
+  it('blocks batch orders when the scheme is disabled', async () => {
+    const service = createService(false);
+
+    await expect(
+      service.createBatch(
+        'token-1',
+        identity,
+        { items: [] } as never,
+        {},
+      ),
+    ).rejects.toThrow('当前已关闭登记，暂不能提交新报单');
   });
 
   it('blocks opening the link when the share status is not active', async () => {
     const service = createService(true, ShareFormStatus.PAUSED);
 
     await expect(service.describe('token-1', identity)).rejects.toThrow(
-      '该登记链接当前未开放',
+      '该方案链接当前已关闭',
     );
+  });
+
+  it('reopens the same link after the share status returns to active', async () => {
+    let currentStatus: ShareFormStatus = ShareFormStatus.PAUSED;
+    const service = createService(true, currentStatus);
+    const prisma = (service as unknown as {
+      prisma: {
+        shareForm: { findUnique: jest.Mock };
+      };
+    }).prisma;
+    prisma.shareForm.findUnique.mockImplementation(async () => ({
+      id: 'form-1',
+      title: '测试方案',
+      description: null,
+      fieldConfig: DEFAULT_SHARE_FORM_FIELD_CONFIG,
+      allowEditBeforeApproval: true,
+      allowDeleteBeforeApproval: true,
+      status: currentStatus,
+      startsAt: null,
+      expiresAt: null,
+      submissionLimit: null,
+      scheme: {
+        id: 'scheme-1',
+        name: '测试方案',
+        productName: '测试内容',
+        productNameHtml: null,
+        description: null,
+        defaultValues: null,
+        enabled: true,
+        category: null,
+      },
+    }));
+
+    await expect(service.describe('token-1', identity)).rejects.toThrow(
+      '该方案链接当前已关闭',
+    );
+
+    currentStatus = ShareFormStatus.ACTIVE;
+    await expect(service.describe('token-1', identity)).resolves.toMatchObject({
+      form: {
+        canSubmit: true,
+        scheme: { name: '测试方案' },
+      },
+    });
   });
 });

@@ -81,10 +81,12 @@ async function bootstrap() {
     response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     if (
       request.path.startsWith('/api/admin/') ||
-      request.path.startsWith('/api/auth/')
+      request.path.startsWith('/api/auth/') ||
+      request.path.startsWith('/api/public/')
     ) {
       response.setHeader('Cache-Control', 'no-store, max-age=0');
       response.setHeader('Pragma', 'no-cache');
+      response.setHeader('Expires', '0');
     }
     next();
   });

@@ -332,7 +332,7 @@ model ShareForm {
   description               String?         @db.Text
   fieldConfig               Json            @map("field_config")
   allowEditBeforeApproval   Boolean         @default(true) @map("allow_edit_before_approval")
-  allowDeleteBeforeApproval Boolean         @default(false) @map("allow_delete_before_approval")
+  allowDeleteBeforeApproval Boolean         @default(true) @map("allow_delete_before_approval")
   startsAt                  DateTime?       @map("starts_at") @db.Timestamptz(3)
   expiresAt                 DateTime?       @map("expires_at") @db.Timestamptz(3)
   submissionLimit           Int?            @map("submission_limit")

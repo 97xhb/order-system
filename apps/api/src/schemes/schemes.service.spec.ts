@@ -103,6 +103,13 @@ describe('SchemesService', () => {
         }),
       }),
     );
+    expect(transaction.shareForm.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          allowDeleteBeforeApproval: true,
+        }),
+      }),
+    );
   });
 
   it('saves product options in the same transaction as share form settings', async () => {
@@ -114,7 +121,7 @@ describe('SchemesService', () => {
       description: null,
       fieldConfig: {},
       allowEditBeforeApproval: true,
-      allowDeleteBeforeApproval: false,
+      allowDeleteBeforeApproval: true,
       startsAt: null,
       expiresAt: null,
       submissionLimit: null,

@@ -17,8 +17,29 @@ describe('PublicFormsService batch order submission', () => {
   const form = {
     id: 'form-1',
     allowEditBeforeApproval: true,
-    allowDeleteBeforeApproval: false,
-    fieldConfig: DEFAULT_SHARE_FORM_FIELD_CONFIG,
+    allowDeleteBeforeApproval: true,
+    fieldConfig: {
+      ...DEFAULT_SHARE_FORM_FIELD_CONFIG,
+      fields: {
+        ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields,
+        categoryId: {
+          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.categoryId,
+          required: false,
+        },
+        productName: {
+          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.productName,
+          required: false,
+        },
+        orderedAt: {
+          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.orderedAt,
+          required: false,
+        },
+        fundingType: {
+          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.fundingType,
+          required: false,
+        },
+      },
+    },
     submissionLimit: null,
     status: ShareFormStatus.ACTIVE,
     startsAt: null,
@@ -97,6 +118,29 @@ describe('PublicFormsService batch order submission', () => {
       .fn()
       .mockResolvedValue({ id: 'submitter-1' });
     return { service, orderCreate, createdOrders, prisma };
+  };
+
+  const fieldConfigWithoutRequiredProductFields = {
+    ...DEFAULT_SHARE_FORM_FIELD_CONFIG,
+    fields: {
+      ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields,
+      categoryId: {
+        ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.categoryId,
+        required: false,
+      },
+      productName: {
+        ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.productName,
+        required: false,
+      },
+      orderedAt: {
+        ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.orderedAt,
+        required: false,
+      },
+      fundingType: {
+        ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.fundingType,
+        required: false,
+      },
+    },
   };
 
   const baseItem = {
@@ -281,9 +325,9 @@ describe('PublicFormsService batch order submission', () => {
     ).getForm = jest.fn().mockResolvedValue({
       ...form,
       fieldConfig: {
-        ...DEFAULT_SHARE_FORM_FIELD_CONFIG,
+        ...fieldConfigWithoutRequiredProductFields,
         fields: {
-          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields,
+          ...fieldConfigWithoutRequiredProductFields.fields,
           platformOrderNo: {
             visible: false,
             editable: false,
@@ -319,9 +363,9 @@ describe('PublicFormsService batch order submission', () => {
     ).getForm = jest.fn().mockResolvedValue({
       ...form,
       fieldConfig: {
-        ...DEFAULT_SHARE_FORM_FIELD_CONFIG,
+        ...fieldConfigWithoutRequiredProductFields,
         fields: {
-          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields,
+          ...fieldConfigWithoutRequiredProductFields.fields,
           purchaseAddress: {
             visible: true,
             editable: false,

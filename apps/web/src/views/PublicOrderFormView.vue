@@ -366,7 +366,13 @@ const load = async () => {
   loading.value = true;
   loadError.value = '';
   try {
-    const response = await http.get<BootstrapData>(`/public/forms/${token.value}`);
+    const [response] = await Promise.all([
+      http.get<BootstrapData>(`/public/forms/${token.value}`, {
+        params: { _ts: Date.now() },
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      }),
+      system.initialized ? Promise.resolve() : system.loadPublicSettings(),
+    ]);
     data.value = response.data;
     applyDefaults();
     await loadMine();
@@ -411,7 +417,7 @@ const linkIdentity = async () => {
 
 const submit = async () => {
   if (!editingId.value && !canSubmitNew.value) {
-    ElMessage.warning('当前已关闭报单，暂时不能提交新报单');
+    ElMessage.warning('当前已关闭登记，暂时不能提交新报单');
     return;
   }
   for (const key of requiredFieldOrder) {
@@ -980,7 +986,8 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <div class="public-page">
+  <div class="public-page" :class="{ 'is-loading': loading }">
+    <div class="public-loading-bar" aria-hidden="true"></div>
     <header class="public-header">
       <div class="public-brand" :class="{ 'is-long': (system.brandMarkText || '浪姐').length > 2 }">
         {{ system.brandMarkText || '浪姐' }}
@@ -997,6 +1004,19 @@ onMounted(() => void load());
       class="form-card"
       :class="{ 'is-batch-mode': submitMode === 'batch' }"
     >
+      <div v-if="loading && !data" class="public-skeleton" aria-label="正在加载在线报单">
+        <section class="submission-guide">
+          <span class="submission-guide-mark">提</span>
+          <div class="submission-guide-copy">
+            <strong>填写下单信息</strong>
+            <span>正在读取报单方案，请稍候</span>
+          </div>
+        </section>
+        <div class="public-skeleton-block"></div>
+        <div class="public-skeleton-grid">
+          <span></span><span></span><span class="is-wide"></span><span></span><span></span>
+        </div>
+      </div>
       <el-result v-if="loadError" icon="error" title="暂时不能填写" :sub-title="loadError"
         ><template #extra
           ><el-button type="primary" @click="load">重新加载</el-button></template
@@ -1074,7 +1094,7 @@ onMounted(() => void load());
           type="warning"
           :closable="false"
           show-icon
-          title="当前已关闭报单，暂时不能提交新报单"
+          title="当前已关闭登记，暂时不能提交新报单"
           description="已有报单仍可查看和修改；管理员确认后的订单仍不可修改。"
         />
         <section v-if="data.form.scheme.description" class="form-description-card">
@@ -1583,7 +1603,7 @@ onMounted(() => void load());
                   :disabled="!editingId && !canSubmitNew"
                   >{{
                     !editingId && !canSubmitNew
-                      ? '当前已关闭报单'
+                      ? '当前已关闭登记'
                       : editingId
                         ? editingReviewStatus === 'REJECTED'
                           ? '重新提交审核'
@@ -1803,7 +1823,7 @@ onMounted(() => void load());
                 :disabled="!canSubmitNew"
                 @click="submitBatch"
               >
-                {{ canSubmitNew ? `批量提交 ${batchRows.length} 条` : '当前已关闭报单' }}
+                {{ canSubmitNew ? `批量提交 ${batchRows.length} 条` : '当前已关闭登记' }}
               </el-button>
             </div>
           </section>
@@ -2000,6 +2020,71 @@ onMounted(() => void load());
 </template>
 
 <style scoped>
+.public-loading-bar {
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--app-primary), transparent);
+  background-size: 220% 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.public-loading-bar::after {
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  content: '';
+  animation: public-loading-slide 1s linear infinite;
+}
+.public-page.is-loading .public-loading-bar {
+  opacity: 1;
+}
+@keyframes public-loading-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.public-skeleton {
+  display: grid;
+  gap: 16px;
+}
+.public-skeleton-block {
+  height: 150px;
+  border-radius: var(--app-radius-card);
+  background: linear-gradient(
+    100deg,
+    var(--app-surface-subtle) 20%,
+    var(--app-surface-card) 40%,
+    var(--app-surface-subtle) 60%
+  );
+  background-size: 200% 100%;
+  animation: public-skeleton-shimmer 1.3s ease infinite;
+}
+.public-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.public-skeleton-grid span {
+  height: 72px;
+  border-radius: var(--app-radius-card);
+  background: var(--app-surface-subtle);
+}
+.public-skeleton-grid span.is-wide {
+  grid-column: 1 / -1;
+}
+@keyframes public-skeleton-shimmer {
+  to {
+    background-position-x: -200%;
+  }
+}
 .public-page {
   --el-font-size-extra-large: 23px;
   --el-font-size-large: 21px;

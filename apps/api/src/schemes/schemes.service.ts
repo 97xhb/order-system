@@ -231,6 +231,7 @@ export class SchemesService {
             description: sanitizeShareFormRichText(scheme.description),
             fieldConfig:
               DEFAULT_SHARE_FORM_FIELD_CONFIG as unknown as Prisma.InputJsonValue,
+            allowDeleteBeforeApproval: true,
             createdById: admin.id,
           },
         });

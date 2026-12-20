@@ -17,8 +17,29 @@ describe('PublicFormsService reverted order editing', () => {
   const form = {
     id: 'form-1',
     allowEditBeforeApproval: false,
-    allowDeleteBeforeApproval: false,
-    fieldConfig: DEFAULT_SHARE_FORM_FIELD_CONFIG,
+    allowDeleteBeforeApproval: true,
+    fieldConfig: {
+      ...DEFAULT_SHARE_FORM_FIELD_CONFIG,
+      fields: {
+        ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields,
+        categoryId: {
+          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.categoryId,
+          required: false,
+        },
+        productName: {
+          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.productName,
+          required: false,
+        },
+        orderedAt: {
+          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.orderedAt,
+          required: false,
+        },
+        fundingType: {
+          ...DEFAULT_SHARE_FORM_FIELD_CONFIG.fields.fundingType,
+          required: false,
+        },
+      },
+    },
   };
   const identity = {
     id: 'identity-1',

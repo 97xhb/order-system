@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import AdminLayout from '../layouts/AdminLayout.vue';
 import { useAuthStore } from '../stores/auth';
 import { pinia } from '../stores/pinia';
 import { useSystemStore } from '../stores/system';
@@ -21,7 +20,7 @@ const router = createRouter({
     },
     {
       path: '/admin',
-      component: AdminLayout,
+      component: () => import('../layouts/AdminLayout.vue'),
       meta: { requiresAuth: true },
       children: [
         {
@@ -120,14 +119,16 @@ const router = createRouter({
     },
     {
       path: '/form/:token',
+      name: 'public-order-form',
       component: () => import('../views/PublicOrderFormView.vue'),
-      meta: { title: '填写下单信息', publicAccess: true },
+      meta: { title: '填写下单信息', publicAccess: true, immediatePublicEntry: true },
     },
     {
       // iOS 打开链接时可能带尾斜杠，保持同一页面可达
       path: '/form/:token/',
+      name: 'public-order-form-trailing',
       component: () => import('../views/PublicOrderFormView.vue'),
-      meta: { title: '填写下单信息', publicAccess: true },
+      meta: { title: '填写下单信息', publicAccess: true, immediatePublicEntry: true },
     },
     {
       path: '/payout/:token',

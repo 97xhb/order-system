@@ -195,13 +195,13 @@ const defaultFieldConfig: FieldConfig = {
     categoryId: {
       visible: true,
       editable: true,
-      required: false,
+      required: true,
       batchScope: 'SHARED',
     },
     productName: {
       visible: true,
       editable: true,
-      required: false,
+      required: true,
       batchScope: 'SHARED',
     },
     orderedAt: {
@@ -241,9 +241,9 @@ const defaultFieldConfig: FieldConfig = {
       batchScope: 'SHARED',
     },
     fundingType: {
-      visible: false,
-      editable: false,
-      required: false,
+      visible: true,
+      editable: true,
+      required: true,
       batchScope: 'SHARED',
     },
     orderAmount: {
@@ -321,6 +321,7 @@ const normalizeFieldConfig = (value: FieldConfig | null | undefined): FieldConfi
 };
 const loading = ref(false);
 const saving = ref(false);
+const statusSavingId = ref('');
 const items = ref<Scheme[]>([]);
 const schemeDialog = ref(false);
 const shareDialog = ref(false);
@@ -342,7 +343,6 @@ const schemeForm = reactive({
   productNameHtml: '',
   productOptions: [] as string[],
   description: '',
-  enabled: true,
   shareFormStatus: 'ACTIVE',
   shareTitle: DEFAULT_SHARE_TITLE,
 });
@@ -364,7 +364,7 @@ const shareForm = reactive<{
   description: '',
   productOptions: [],
   allowEditBeforeApproval: true,
-  allowDeleteBeforeApproval: false,
+  allowDeleteBeforeApproval: true,
   startsAt: '',
   expiresAt: '',
   submissionLimit: undefined,
@@ -372,10 +372,10 @@ const shareForm = reactive<{
 });
 
 const statusLabels: Record<string, string> = {
-  DRAFT: '链接停用',
-  ACTIVE: '链接启用',
-  PAUSED: '链接停用',
-  EXPIRED: '链接停用',
+  DRAFT: '关闭链接',
+  ACTIVE: '启用链接',
+  PAUSED: '关闭链接',
+  EXPIRED: '关闭链接',
 };
 const statusTypes: Record<string, 'success' | 'info'> = {
   DRAFT: 'info',
@@ -443,7 +443,6 @@ const openScheme = (item?: Scheme) => {
     productNameHtml: item ? (item.productNameHtml ?? editorHtml(item.productName)) : '',
     productOptions: item?.productOptions ?? [],
     description: editorHtml(item?.description ?? ''),
-    enabled: item?.enabled ?? true,
     shareFormStatus: 'ACTIVE',
     shareTitle: item ? '' : DEFAULT_SHARE_TITLE,
   });
@@ -471,7 +470,11 @@ const saveScheme = async () => {
       productOptions: schemeForm.productOptions,
     };
     if (editingSchemeId.value) {
-      const { shareFormStatus: _status, shareTitle: _title, ...updatePayload } = payload;
+      const {
+        shareFormStatus: _status,
+        shareTitle: _title,
+        ...updatePayload
+      } = payload;
       await http.patch(`/admin/schemes/${editingSchemeId.value}`, {
         ...updatePayload,
       });
@@ -580,8 +583,9 @@ const saveShare = async () => {
 
   saving.value = true;
   try {
+    const { status: _status, ...configPayload } = shareForm;
     await http.patch(`/admin/schemes/${activeSchemeId.value}/share-form`, {
-      ...shareForm,
+      ...configPayload,
       productOptions,
       startsAt: shareForm.startsAt || null,
       expiresAt: shareForm.expiresAt || null,
@@ -637,6 +641,35 @@ const showQr = async (item: Scheme) => {
 const copyQrLink = async () => {
   await navigator.clipboard.writeText(qrLink.value);
   ElMessage.success('链接已复制');
+};
+
+const toggleRegistration = async (item: Scheme, enabled: boolean) => {
+  if (statusSavingId.value) return;
+  statusSavingId.value = item.id;
+  try {
+    await http.patch(`/admin/schemes/${item.id}`, { enabled });
+    item.enabled = enabled;
+    ElMessage.success(enabled ? '已开放登记' : '已关闭登记');
+  } catch (error) {
+    ElMessage.error(getApiErrorMessage(error, enabled ? '开放登记失败' : '关闭登记失败'));
+  } finally {
+    statusSavingId.value = '';
+  }
+};
+
+const toggleShareLink = async (item: Scheme, enabled: boolean) => {
+  if (!item.shareForm || statusSavingId.value) return;
+  statusSavingId.value = item.id;
+  try {
+    const status = enabled ? 'ACTIVE' : 'PAUSED';
+    await http.patch(`/admin/schemes/${item.id}/share-form`, { status });
+    item.shareForm.status = status;
+    ElMessage.success(enabled ? '已启用链接' : '已关闭链接');
+  } catch (error) {
+    ElMessage.error(getApiErrorMessage(error, enabled ? '启用链接失败' : '关闭链接失败'));
+  } finally {
+    statusSavingId.value = '';
+  }
 };
 
 const regenerate = async (item: Scheme) => {
@@ -705,7 +738,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <section v-loading="loading" class="surface-card scheme-list">
+    <section v-loading="loading" class="scheme-list">
       <div class="list-head">
         <strong>方案列表</strong><span>共 {{ items.length }} 个方案 · 按创建时间倒序</span>
       </div>
@@ -714,170 +747,88 @@ onBeforeUnmount(() => {
           >创建第一个方案</el-button
         ></el-empty
       >
-      <template v-else>
-        <el-table class="scheme-table" :data="items" stripe>
-          <el-table-column label="方案" min-width="380">
-            <template #default="{ row }">
-              <div class="scheme-name">
-                <div class="scheme-title-row">
-                  <strong>{{ row.name }}</strong>
-                  <time>{{ schemeCreatedDate(row.createdAt) }}</time>
-                </div>
-                <div
-                  v-if="row.productName"
-                  class="scheme-content-preview"
-                  :class="{ 'is-expanded': isSchemeExpanded(row.id) }"
-                >
-                  {{
-                    isSchemeExpanded(row.id)
-                      ? schemeContentText(row.productName)
-                      : schemeContentPreview(row.productName)
-                  }}
-                </div>
-                <div class="scheme-meta-row">
-                  <code>{{ row.code }}</code>
-                  <button
-                    v-if="schemeHasMoreContent(row.productName)"
-                    type="button"
-                    class="scheme-content-toggle"
-                    @click="toggleSchemeContent(row.id)"
-                  >
-                    {{ isSchemeExpanded(row.id) ? '收起' : '展开全文' }}
-                  </button>
-                </div>
+      <div v-else class="scheme-card-list">
+        <article v-for="row in items" :key="row.id" class="scheme-card">
+          <header class="scheme-card-head">
+            <div class="scheme-name">
+              <div class="scheme-title-row">
+                <strong>{{ row.name }}</strong>
+                <time>{{ schemeCreatedDate(row.createdAt) }}</time>
               </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="报单状态" width="110"
-            ><template #default="{ row }"
-              ><el-tag :type="row.enabled ? 'success' : 'info'">{{
-                row.enabled ? '开启报单' : '关闭报单'
-              }}</el-tag></template
-            ></el-table-column
-          >
-          <el-table-column label="链接状态" width="112"
-            ><template #default="{ row }"
-              ><el-tag v-if="row.shareForm" :type="statusTypes[row.shareForm.status]">{{
-                statusLabels[row.shareForm.status]
-              }}</el-tag></template
-            ></el-table-column
-          >
-          <el-table-column label="待确认 / 已入库" width="132">
-            <template #default="{ row }">
-              <span class="count-cell">
-                <strong>{{ row.pendingOrderCount ?? 0 }}</strong>
-                <span>/ {{ row.approvedOrderCount ?? 0 }}</span>
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="分享操作" min-width="260">
-            <template #default="{ row }"
-              ><el-button size="small" type="primary" plain @click="shareSchemeLink(row)"
-                >分享链接</el-button
-              ><el-button size="small" @click="showQr(row)">二维码</el-button
-              ><el-button size="small" @click="openShare(row)">配置表单</el-button
-              ><el-button
-                v-if="row.pendingOrderCount"
-                size="small"
-                type="warning"
-                plain
-                @click="openPendingOrders(row)"
-                >待确认 {{ row.pendingOrderCount }}</el-button
-              ></template
-            >
-          </el-table-column>
-          <el-table-column label="管理" width="210" align="center">
-            <template #default="{ row }">
-              <div class="scheme-manage-actions">
-                <el-button
-                  size="small"
-                  text
-                  class="scheme-manage-action scheme-manage-action--edit"
-                  @click="openScheme(row)"
-                >
-                  <span class="scheme-manage-action-dot" />编辑
-                </el-button>
-                <el-button
-                  size="small"
-                  text
-                  class="scheme-manage-action scheme-manage-action--link"
-                  @click="regenerate(row)"
-                >
-                  <span class="scheme-manage-action-dot" />换链接
-                </el-button>
-                <el-button
-                  size="small"
-                  text
-                  class="scheme-manage-action scheme-manage-action--delete"
-                  @click="removeScheme(row)"
-                >
-                  <span class="scheme-manage-action-dot" />删除
-                </el-button>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
-        <div class="scheme-mobile-list">
-          <article v-for="row in items" :key="row.id" class="scheme-mobile-card">
-            <header>
-              <div class="scheme-name">
-                <div class="scheme-title-row">
-                  <strong>{{ row.name }}</strong>
-                  <time>{{ schemeCreatedDate(row.createdAt) }}</time>
-                </div>
-                <div
-                  v-if="row.productName"
-                  class="scheme-content-preview"
-                  :class="{ 'is-expanded': isSchemeExpanded(row.id) }"
-                >
-                  {{
-                    isSchemeExpanded(row.id)
-                      ? schemeContentText(row.productName)
-                      : schemeContentPreview(row.productName)
-                  }}
-                </div>
-                <div class="scheme-meta-row">
-                  <code>{{ row.code }}</code>
-                  <button
-                    v-if="schemeHasMoreContent(row.productName)"
-                    type="button"
-                    class="scheme-content-toggle"
-                    @click="toggleSchemeContent(row.id)"
-                  >
-                    {{ isSchemeExpanded(row.id) ? '收起' : '展开全文' }}
-                  </button>
-                </div>
-              </div>
-              <el-tag :type="row.enabled ? 'success' : 'info'" size="small">
-                {{ row.enabled ? '开启报单' : '关闭报单' }}
-              </el-tag>
-            </header>
-
-            <div class="scheme-mobile-stats">
-              <div>
-                <span>链接状态</span>
-                <el-tag v-if="row.shareForm" :type="statusTypes[row.shareForm.status]" size="small">
-                  {{ statusLabels[row.shareForm.status] }}
-                </el-tag>
-                <small v-else>未创建</small>
-              </div>
-              <button
-                type="button"
-                class="scheme-count-button"
-                :disabled="!row.pendingOrderCount"
-                @click="openPendingOrders(row)"
-              >
-                <span>待确认</span>
-                <strong>{{ row.pendingOrderCount ?? 0 }}</strong>
-              </button>
-              <div>
-                <span>已入库</span>
-                <strong>{{ row.approvedOrderCount ?? 0 }}</strong>
+              <div class="scheme-meta-row">
+                <code>{{ row.code }}</code>
               </div>
             </div>
+          </header>
+          <div class="scheme-card-status">
+            <div>
+              <span>报单状态</span>
+              <el-switch
+                :model-value="row.enabled"
+                inline-prompt
+                active-text="开放"
+                inactive-text="关闭"
+                :loading="statusSavingId === row.id"
+                :aria-label="`${row.name} 报单状态`"
+                @change="(value: boolean | string | number) => toggleRegistration(row, Boolean(value))"
+              />
+            </div>
+            <div>
+              <span>方案状态</span>
+              <el-switch
+                v-if="row.shareForm"
+                :model-value="row.shareForm.status === 'ACTIVE'"
+                inline-prompt
+                active-text="启用"
+                inactive-text="关闭"
+                :loading="statusSavingId === row.id"
+                :aria-label="`${row.name} 方案状态`"
+                @change="(value: boolean | string | number) => toggleShareLink(row, Boolean(value))"
+              />
+              <small v-else>未创建</small>
+            </div>
+          </div>
 
-            <div class="scheme-mobile-action-group">
-              <strong>分享操作</strong>
+          <div
+            v-if="row.productName"
+            class="scheme-content-preview"
+            :class="{ 'is-expanded': isSchemeExpanded(row.id) }"
+          >
+            <span>
+              {{
+                isSchemeExpanded(row.id)
+                  ? schemeContentText(row.productName)
+                  : schemeContentPreview(row.productName)
+              }}
+            </span>
+            <button
+              v-if="schemeHasMoreContent(row.productName)"
+              type="button"
+              class="scheme-content-toggle"
+              @click="toggleSchemeContent(row.id)"
+            >
+              {{ isSchemeExpanded(row.id) ? '收起' : '展开全文' }}
+            </button>
+          </div>
+
+          <div class="scheme-card-stats">
+            <button
+              type="button"
+              class="scheme-count-button"
+              :disabled="!row.pendingOrderCount"
+              @click="openPendingOrders(row)"
+            >
+              <span>待确认</span>
+              <strong>{{ row.pendingOrderCount ?? 0 }}</strong>
+            </button>
+            <div>
+              <span>已入库</span>
+              <strong>{{ row.approvedOrderCount ?? 0 }}</strong>
+            </div>
+          </div>
+
+          <div class="scheme-card-actions">
+            <div class="scheme-share-actions">
               <div>
                 <el-button
                   size="small"
@@ -905,8 +856,7 @@ onBeforeUnmount(() => {
                 </el-button>
               </div>
             </div>
-
-            <footer class="scheme-mobile-management">
+            <div class="scheme-manage-actions">
               <el-button
                 size="small"
                 text
@@ -932,10 +882,10 @@ onBeforeUnmount(() => {
               >
                 <span class="scheme-manage-action-dot" />删除
               </el-button>
-            </footer>
-          </article>
-        </div>
-      </template>
+            </div>
+          </div>
+        </article>
+      </div>
     </section>
 
     <el-dialog
@@ -963,20 +913,7 @@ onBeforeUnmount(() => {
             @update:plain-text="schemeForm.productName = $event"
           />
         </el-form-item>
-        <el-form-item label="报单状态">
-          <el-switch
-            v-model="schemeForm.enabled"
-            inline-prompt
-            active-text="开启"
-            inactive-text="关闭"
-          />
-        </el-form-item>
         <template v-if="!editingSchemeId"
-          ><el-form-item label="链接初始状态"
-            ><el-select v-model="schemeForm.shareFormStatus"
-              ><el-option label="链接启用" value="ACTIVE" /><el-option
-                label="链接停用"
-                value="DRAFT" /></el-select></el-form-item
           ><el-form-item label="分享页标题"
             ><el-input
               v-model="schemeForm.shareTitle"
@@ -1027,16 +964,10 @@ onBeforeUnmount(() => {
             <span class="share-section-step">01</span>
             <div>
               <strong>链接基础配置</strong>
-              <small>控制公开状态、显示标题、有效时间和审核前权限</small>
+              <small>控制显示标题、有效时间和审核前权限</small>
             </div>
           </div>
           <div class="dialog-grid">
-            <el-form-item label="链接状态"
-              ><el-select v-model="shareForm.status"
-                ><el-option label="链接启用" value="ACTIVE" /><el-option
-                  label="链接停用"
-                  value="PAUSED" /></el-select
-            ></el-form-item>
             <el-form-item label="标题"
               ><el-input v-model="shareForm.title" placeholder="在线报单系统"
             /></el-form-item>
@@ -1277,20 +1208,110 @@ onBeforeUnmount(() => {
 }
 .scheme-list {
   min-height: 430px;
-  padding: 18px;
+  padding: 0;
 }
 .list-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--app-border);
+  padding: 2px 2px 13px;
+  gap: 12px;
 }
 .list-head span,
 .scheme-name span,
 .config-title span {
   color: var(--app-muted);
   font-size: var(--app-text-sm);
+}
+.scheme-card-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.scheme-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-card);
+  background: color-mix(in srgb, var(--app-card-solid) 94%, transparent);
+  box-shadow: var(--app-shadow-sm);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.scheme-card:hover {
+  border-color: color-mix(in srgb, var(--app-primary) 20%, var(--app-border));
+  box-shadow: var(--app-shadow-md);
+}
+.scheme-card-head {
+  display: block;
+  min-width: 0;
+  padding: 15px 15px 11px;
+}
+.scheme-card-head .scheme-name {
+  min-width: 0;
+}
+.scheme-card-head .scheme-name strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--app-text-base);
+  line-height: 1.35;
+}
+.scheme-card-status {
+  display: grid;
+  margin: 0 15px 12px;
+  padding: 4px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-control);
+  background: color-mix(in srgb, var(--app-control) 50%, transparent);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.scheme-card-status > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 5px 5px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-control);
+  background: var(--app-card-solid);
+  gap: 6px;
+}
+.scheme-card-status span {
+  color: var(--app-muted);
+  font-size: var(--app-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.scheme-card-status :deep(.el-switch) {
+  --el-switch-on-color: var(--app-primary);
+  min-width: 50px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+.scheme-card-status :deep(.el-switch__core) {
+  min-width: 50px;
+  height: 22px;
+}
+.scheme-card-status :deep(.el-switch__inner) {
+  font-size: 10px;
+}
+.scheme-card-status small {
+  color: var(--app-muted);
+  font-size: var(--app-text-xs);
+}
+.scheme-card > .scheme-content-preview {
+  margin: 0 15px 12px;
+  padding: 10px 11px;
+  font-size: var(--app-text-xs);
+  line-height: 1.55;
+}
+.scheme-card > .scheme-content-preview.is-expanded {
+  padding: 10px 11px;
 }
 .scheme-name {
   display: flex;
@@ -1301,18 +1322,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 .scheme-name strong {
   color: var(--app-heading);
 }
 .scheme-title-row time {
   flex: 0 0 auto;
-  padding: 2px 7px;
-  border: 1px solid color-mix(in srgb, var(--app-primary) 18%, var(--app-border));
-  border-radius: var(--app-radius-chip);
+  padding: 1px 0;
   color: var(--app-muted);
-  background: color-mix(in srgb, var(--app-primary-soft) 32%, var(--app-card-solid));
   font-size: var(--app-text-micro);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -1336,14 +1354,17 @@ onBeforeUnmount(() => {
 .scheme-meta-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px;
 }
 .scheme-meta-row code {
   color: var(--app-muted);
   font-size: var(--app-text-micro);
+  overflow-wrap: anywhere;
 }
 .scheme-content-toggle {
+  display: inline;
+  margin-left: 8px;
   padding: 0;
   border: 0;
   color: var(--app-primary);
@@ -1356,19 +1377,97 @@ onBeforeUnmount(() => {
 .scheme-content-toggle:hover {
   text-decoration: underline;
 }
-.scheme-table :deep(.el-table__inner-wrapper::before) {
-  background: var(--app-border);
+.scheme-card-stats {
+  display: grid;
+  margin: 0 15px;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border-soft);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
-.scheme-mobile-list {
-  display: none;
+.scheme-card-stats > div,
+.scheme-count-button {
+  display: flex;
+  min-width: 0;
+  min-height: 39px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius-control);
+  color: var(--app-text);
+  background: color-mix(in srgb, var(--app-control) 42%, transparent);
+  font: inherit;
+  gap: 8px;
+}
+.scheme-card-stats span {
+  color: var(--app-muted);
+  font-size: var(--app-text-xs);
+  white-space: nowrap;
+}
+.scheme-card-stats strong {
+  color: var(--app-heading);
+  font-size: var(--app-text-base);
+  font-variant-numeric: tabular-nums;
+}
+.scheme-count-button:not(:disabled) {
+  color: var(--app-warning);
+  background: color-mix(in srgb, var(--app-warning) 7%, transparent);
+  cursor: pointer;
+}
+.scheme-count-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--app-warning) 12%, transparent);
+}
+.scheme-count-button:not(:disabled) strong {
+  color: var(--app-warning);
+}
+.scheme-count-button:disabled {
+  cursor: default;
+}
+.scheme-card-actions {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+  flex-direction: column;
+  margin-top: 10px;
+  padding: 10px 15px 12px;
+  border-top: 1px solid var(--app-border-soft);
+  background: color-mix(in srgb, var(--app-control) 38%, transparent);
+  gap: 8px;
+}
+.scheme-share-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.scheme-share-actions > div {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.scheme-share-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.scheme-share-actions :deep(.el-button) {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 6px;
+}
+.scheme-share-actions :deep(.el-button--warning) {
+  grid-column: 1 / -1;
 }
 .scheme-manage-actions {
-  display: inline-flex;
+  display: grid;
+  width: 100%;
   align-items: center;
   justify-content: center;
   padding: 3px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid color-mix(in srgb, var(--app-border) 76%, transparent);
-  border-radius: var(--app-radius-card);
+  border-radius: var(--app-radius-control);
   background: color-mix(in srgb, var(--app-control) 68%, transparent);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--app-card-solid) 64%, transparent),
@@ -1381,13 +1480,14 @@ onBeforeUnmount(() => {
 .scheme-manage-action {
   --scheme-action-accent: var(--app-muted);
   height: 28px;
+  min-width: 0;
   margin: 0 !important;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 0 !important;
   border-radius: var(--app-radius-control);
   color: color-mix(in srgb, var(--scheme-action-accent) 78%, var(--app-text)) !important;
   background: transparent !important;
-  font-size: var(--app-text-sm);
+  font-size: var(--app-text-xs);
   font-weight: 600;
   box-shadow: none !important;
   transition:
@@ -1911,6 +2011,21 @@ onBeforeUnmount(() => {
   color: var(--app-muted);
   font-size: var(--app-text-micro);
 }
+@media (max-width: 1650px) {
+  .scheme-card-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1330px) {
+  .scheme-card-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1020px) {
+  .scheme-card-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 700px) {
   .heading-actions {
     display: grid;
@@ -1932,133 +2047,35 @@ onBeforeUnmount(() => {
   }
   .scheme-list {
     min-height: 260px;
-    padding: 12px;
+    padding: 0;
   }
-  .scheme-table {
-    display: none;
-  }
-  .scheme-mobile-list {
-    display: flex;
-    flex-direction: column;
-    padding-top: 11px;
-    gap: 10px;
-  }
-  .scheme-mobile-card {
-    overflow: hidden;
-    border: 1px solid var(--app-border);
-    border-radius: var(--app-radius-card);
-    background: color-mix(in srgb, var(--app-card-solid) 94%, transparent);
-    box-shadow: var(--app-shadow-sm);
-  }
-  .scheme-mobile-card > header {
-    display: flex;
+  .list-head {
     align-items: flex-start;
-    justify-content: space-between;
-    padding: 12px;
-    gap: 10px;
-  }
-  .scheme-mobile-card .scheme-name {
-    min-width: 0;
-  }
-  .scheme-mobile-card .scheme-name strong {
-    font-size: var(--app-text-base);
-  }
-  .scheme-mobile-card .scheme-title-row {
-    align-items: flex-start;
-  }
-  .scheme-mobile-card .scheme-content-preview {
-    margin-top: 2px;
-    color: var(--app-text);
-    font-size: var(--app-text-xs);
-    line-height: 1.5;
-  }
-  .scheme-mobile-card .scheme-meta-row {
-    margin-top: 2px;
-  }
-  .scheme-mobile-card .scheme-meta-row code {
-    color: var(--app-muted);
-    font-size: var(--app-text-micro);
-    overflow-wrap: anywhere;
-  }
-  .scheme-mobile-stats {
-    display: grid;
-    padding: 9px 12px;
-    border-top: 1px solid var(--app-border);
-    border-bottom: 1px solid var(--app-border);
-    background: color-mix(in srgb, var(--app-control) 52%, transparent);
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 7px;
-  }
-  .scheme-mobile-stats > div,
-  .scheme-count-button {
-    display: flex;
-    min-width: 0;
-    min-height: 48px;
-    align-items: center;
-    justify-content: center;
     flex-direction: column;
-    border: 0;
-    border-radius: var(--app-radius-card);
-    color: var(--app-text);
-    background: transparent;
-    font: inherit;
-    gap: 3px;
-  }
-  .scheme-mobile-stats span {
-    color: var(--app-muted);
-    font-size: var(--app-text-micro);
-  }
-  .scheme-mobile-stats strong {
-    color: var(--app-heading);
-    font-size: var(--app-text-base);
-  }
-  .scheme-mobile-stats small {
-    color: var(--app-muted);
-    font-size: var(--app-text-micro);
-  }
-  .scheme-count-button:not(:disabled) {
-    color: var(--app-warning);
-    background: color-mix(in srgb, var(--app-warning) 8%, transparent);
-    cursor: pointer;
-  }
-  .scheme-count-button:not(:disabled) strong {
-    color: var(--app-warning);
-  }
-  .scheme-count-button:disabled {
-    opacity: 0.8;
-  }
-  .scheme-mobile-action-group {
-    padding: 11px 12px;
-  }
-  .scheme-mobile-action-group > strong {
-    display: block;
-    margin-bottom: 7px;
-    color: var(--app-muted);
-    font-size: var(--app-text-micro);
-  }
-  .scheme-mobile-action-group > div {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px;
-  }
-  .scheme-mobile-action-group :deep(.el-button) {
-    width: 100%;
-    min-width: 0;
-    margin-left: 0;
-    border-radius: var(--app-radius-card);
-  }
-  .scheme-mobile-management {
-    display: grid;
-    padding: 7px 9px;
-    border-top: 1px solid var(--app-border);
-    background: color-mix(in srgb, var(--app-control) 45%, transparent);
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0 0 11px;
     gap: 4px;
   }
-  .scheme-mobile-management :deep(.el-button) {
-    width: 100%;
-    min-width: 0;
-    margin-left: 0 !important;
+  .scheme-card-list {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .scheme-card-head {
+    padding: 13px 13px 10px;
+  }
+  .scheme-card-status {
+    margin: 0 13px 11px;
+  }
+  .scheme-card > .scheme-content-preview {
+    margin: 0 13px 11px;
+  }
+  .scheme-card-stats {
+    margin: 0 13px 11px;
+  }
+  .scheme-card-actions {
+    padding: 10px 13px 12px;
+  }
+  .scheme-share-actions > div {
+    gap: 5px;
   }
   .dialog-grid,
   .field-grid {
@@ -2087,10 +2104,16 @@ onBeforeUnmount(() => {
   .scheme-intro {
     gap: 10px;
   }
-  .scheme-mobile-action-group,
-  .scheme-mobile-card > header,
-  .scheme-mobile-stats {
-    padding-inline: 10px;
+  .scheme-card-head {
+    padding-inline: 11px;
+  }
+  .scheme-card-status,
+  .scheme-card > .scheme-content-preview,
+  .scheme-card-stats {
+    margin-inline: 11px;
+  }
+  .scheme-card-actions {
+    padding-inline: 11px;
   }
 }
 </style>

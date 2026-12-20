@@ -79,13 +79,13 @@ export const DEFAULT_SHARE_FORM_FIELD_CONFIG: ShareFormFieldConfig = {
     categoryId: {
       visible: true,
       editable: true,
-      required: false,
+      required: true,
       batchScope: 'SHARED',
     },
     productName: {
       visible: true,
       editable: true,
-      required: false,
+      required: true,
       batchScope: 'SHARED',
     },
     orderedAt: {
@@ -125,9 +125,9 @@ export const DEFAULT_SHARE_FORM_FIELD_CONFIG: ShareFormFieldConfig = {
       batchScope: 'SHARED',
     },
     fundingType: {
-      visible: false,
-      editable: false,
-      required: false,
+      visible: true,
+      editable: true,
+      required: true,
       batchScope: 'SHARED',
     },
     orderAmount: {

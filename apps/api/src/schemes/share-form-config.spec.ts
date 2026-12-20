@@ -4,6 +4,17 @@ import {
 } from './share-form-config';
 
 describe('share form field config', () => {
+  it('ships the requested default required fields', () => {
+    expect(DEFAULT_SHARE_FORM_FIELD_CONFIG.fields).toMatchObject({
+      categoryId: { visible: true, editable: true, required: true },
+      productName: { visible: true, editable: true, required: true },
+      orderedAt: { visible: true, editable: true, required: true },
+      platformOrderNo: { visible: true, editable: true, required: true },
+      fundingType: { visible: true, editable: true, required: true },
+      orderAmount: { visible: true, editable: true, required: true },
+    });
+  });
+
   it('normalizes a valid preset settlement configuration', () => {
     const config = normalizeShareFormFieldConfig({
       ...DEFAULT_SHARE_FORM_FIELD_CONFIG,

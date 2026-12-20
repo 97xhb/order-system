@@ -9,6 +9,7 @@ const system = useSystemStore();
 const route = useRoute();
 
 const isPublicLink = computed(() => Boolean(route.meta.publicAccess));
+const isImmediatePublicEntry = computed(() => Boolean(route.meta.immediatePublicEntry));
 const routeAccessAllowed = computed(() =>
   isPublicLink.value ? system.publicAccessAllowed : system.accessAllowed,
 );
@@ -18,7 +19,9 @@ const hideRestrictedAdminRoute = computed(
 </script>
 
 <template>
-  <div v-if="!system.initialized" class="app-boot">正在连接系统…</div>
+  <div v-if="!system.initialized && !isImmediatePublicEntry" class="app-boot">
+    正在连接系统…
+  </div>
   <NotFoundView v-else-if="hideRestrictedAdminRoute" />
   <AccessDeniedView
     v-else-if="!routeAccessAllowed"

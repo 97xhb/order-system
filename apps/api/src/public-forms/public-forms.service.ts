@@ -198,7 +198,7 @@ export class PublicFormsService {
     if (requireActive) {
       const now = new Date();
       if (form.status !== ShareFormStatus.ACTIVE) {
-        throw new GoneException('该登记链接当前未开放');
+        throw new GoneException('该方案链接当前已关闭');
       }
       if (form.startsAt && form.startsAt > now) {
         throw new GoneException('该登记链接尚未开始');
@@ -539,7 +539,7 @@ export class PublicFormsService {
   ) {
     const form = await this.getForm(publicToken, true);
     if (!form.scheme.enabled) {
-      throw new GoneException('该方案当前已停用，暂不能提交新报单');
+      throw new GoneException('当前已关闭登记，暂不能提交新报单');
     }
     const config = this.config(form.fieldConfig);
     const prepared = await this.prepareOrder(form, config, dto);
@@ -809,7 +809,7 @@ export class PublicFormsService {
   ) {
     const form = await this.getForm(publicToken, true);
     if (!form.scheme.enabled) {
-      throw new GoneException('该方案当前已停用，暂不能提交新报单');
+      throw new GoneException('当前已关闭登记，暂不能提交新报单');
     }
 
     const config = this.config(form.fieldConfig);
